@@ -1,31 +1,61 @@
-# Keel — a trusted, long-horizon, self-verifying autonomous coding agent
+# Keel — an execution-grounded verification gate for Claude Code
 
-You give a vague coding goal; Keel plans it, executes it over hours, and returns a **verified**
-result with an evidence ledger you can trust — because every "done" rests on **execution, not an
-LLM's word**. Completes the throughline: Cloak (trust a computation you didn't run) → Veil/TEE
-(trust an execution you didn't see) → **Keel (trust autonomous work you didn't verify).**
+Claude Code writes the code and iterates — it's great at that. But it still decides *"done"* on its own
+say-so. **Keel is the plugin that doesn't let it.** A `Stop` hook refuses to let Claude Code finish a
+coding task until execution *certifies* it: the acceptance tests pass, the baseline hasn't regressed, and
+no adversarial refuter can produce a runnable failing counterexample. The verdict is an **exit code, not
+an opinion.**
 
-## The hard core (not prompting)
+Completes the throughline: Cloak (trust a computation you didn't run) → Veil/TEE (trust an execution you
+didn't see) → **Keel (trust autonomous work you didn't verify).**
 
-The LLM writes code and proposes plans; the trust comes from **systems**:
+## Why it's not just "run tests in a hook"
 
-- **`keel/verifier.py`** — the crown. A subtask is done iff (1) its acceptance checks run green,
-  (2) the baseline still passes (no regression), and (3) no *independent* adversarial refuter can
-  produce a **runnable failing counterexample**. The verdict is an exit code, not a consensus.
-- **`keel/controller.py`** *(Stage 3)* — durable long-horizon control loop: checkpoint, drift
-  detection, failure recovery, convergence.
-- **`keel/planner.py`** *(Stage 2)* — vague goal → a verifiable task DAG with executable
-  acceptance criteria.
-- **`keel/ledger.py`** — the trust artifact: per-subtask verdict + evidence.
+- **Un-gameable, not corroborated.** Reviewer-LLMs form opinions; Keel's adversarial refuter can only fail
+  your work by *manufacturing a test that actually fails*. Certified, not corroborated.
+- **A gate, not an agent.** Keel never owns the loop or writes the code — Claude Code does. Keel only
+  gates "done." (Explicit non-goal: no orchestration engine.)
+- **Ships on your subscription.** It runs in-session as a plugin — ToS-clean, **no API key**.
+
+## How it works
+
+```
+/keel <vague goal>     →  writes .keel/spec.json  (an execution-checkable contract for the goal)
+  … Claude Code works the task normally …
+Stop hook → `keel verify`:
+    baseline-guard  +  acceptance checks  +  adversarial refutation
+    ├─ not done → exit 2, feed the failing evidence back → Claude Code keeps working
+    └─ done     → exit 0 → allowed to stop; evidence appended to .keel/ledger.jsonl
+```
+
+That block-until-certified loop *is* the reliability control loop — convergence, drift-catching, and (via
+`.keel/` state + background Claude Code) long-horizon resume — without Keel ever orchestrating anything.
+
+## Layout
+
+```
+.claude-plugin/plugin.json   plugin manifest        keel/verifier.py   the crown: grounded verdict
+hooks/hooks.json             Stop → keel verify      keel/cli.py        `keel verify` (the hook) + init/plan
+skills/keel/SKILL.md         /keel planner           keel/spec.py       executable Acceptance contract
+agents/keel-refuter.md       adversarial refuter     keel/ledger.py     .keel/ledger.jsonl evidence trail
+bin/keel                     launcher                keel/exec.py       run cmd → verdict is an exit code
+```
 
 ## Status
 
-- **Stage 0** — landscape + honest scoping ([`docs/stage0-landscape.md`](docs/stage0-landscape.md)):
-  the wall is *compound reliability* (85%/step → ~20% end-to-end over 10 steps); the field's answer
-  is "run tests + human checkpoints"; Keel's edge is an **un-gameable** verifier. GREEN-LIGHT.
-- **Stage 1** — grounded verifier **DONE + tested**: on labeled submissions it gets 4/4 verdicts
-  right and catches 3/3 wrong where a self-report reviewer catches 0/3; adversarial refutation
-  catches a submission that passes its weak test but is wrong. (`tests/test_verifier.py`, no API key.)
+- **Stage 0** — scoping ([`docs/stage0-landscape.md`](docs/stage0-landscape.md)): the wall is *compound
+  reliability*; the field's answer is "tests + a human checkpoint"; Keel's edge is an un-gameable gate.
+- **Stage 1** — grounded verifier (crown) **DONE + tested**: 4/4 labeled verdicts; catches 3/3 wrong where
+  a self-report reviewer catches 0/3; adversarial refutation catches a submission passing a weak test.
+- **Stage 2** — the gate **DONE + tested**: the `Stop`-hook contract blocks a false "done" with evidence,
+  certifies real completion, records a durable ledger. (`tests/`, no API key.)
 
-Live agent runs (executor / planner / real refuters writing code) need `ANTHROPIC_API_KEY` — the
-ToS-sanctioned programmatic path, not a Max subscription. The grounded core is validated without it.
+Next: Stage 3 (`/keel` planner turns vague goals into contracts), Stage 4 (refuter subagent + durable
+resume), Stage 5 (eval: Keel-gated vs plain Claude Code — false-"done" caught).
+
+## Not cub
+
+cub is autonomous orchestration that *corroborates* its own work (LLM reviewers) and is ToS-paused. Keel is
+an execution-grounded certification **gate** that refuses to trust Claude Code's work until a counterexample
+can't be produced — different mechanism (execution vs consensus), different category (gate vs engine),
+different status (ships on the subscription vs blocked).

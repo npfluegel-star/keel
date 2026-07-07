@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Keel launcher. Runs the CLI from the plugin root so the Stop hook can call `keel verify`.
+# Prefers a bundled venv if present, else the ambient python3. The CLI operates on the CURRENT
+# working directory (the project Claude Code is editing) and reads its .keel/spec.json there.
+set -euo pipefail
+ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+PY="python3"
+[ -x "$ROOT/.venv/bin/python" ] && PY="$ROOT/.venv/bin/python"
+exec env PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PY" -m keel.cli "$@"

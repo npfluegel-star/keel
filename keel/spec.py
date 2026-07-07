@@ -5,7 +5,12 @@ run, its baseline still passes, and no adversarial counterexample fails. Every c
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import json
+import os
+from dataclasses import asdict, dataclass, field
+
+KEEL_DIR = ".keel"
+SPEC_FILE = "spec.json"
 
 
 @dataclass
@@ -14,6 +19,7 @@ class Acceptance:
     baseline_cmd: str = ""                            # the pre-existing suite that must NOT regress
     spec: str = ""                                    # natural-language spec (drives adversarial refutation)
     allow_adversarial: bool = True                    # let independent refuters hunt for a failing counterexample
+    goal: str = ""                                    # the vague goal this contract certifies
 
 
 @dataclass
@@ -22,3 +28,21 @@ class Subtask:
     goal: str                                         # what this subtask should achieve
     acceptance: Acceptance
     deps: list = field(default_factory=list)          # subtask ids that must finish first
+
+
+def spec_path(project_dir: str) -> str:
+    return os.path.join(project_dir, KEEL_DIR, SPEC_FILE)
+
+
+def save_spec(project_dir: str, acceptance: Acceptance) -> str:
+    os.makedirs(os.path.join(project_dir, KEEL_DIR), exist_ok=True)
+    path = spec_path(project_dir)
+    with open(path, "w") as f:
+        json.dump(asdict(acceptance), f, indent=2)
+    return path
+
+
+def load_spec(project_dir: str) -> Acceptance:
+    with open(spec_path(project_dir)) as f:
+        d = json.load(f)
+    return Acceptance(**{k: d[k] for k in d if k in Acceptance.__dataclass_fields__})
