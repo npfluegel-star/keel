@@ -1,0 +1,9 @@
+[project]
+name = "keel-agent"
+version = "0.1.0"
+description = "A trusted, long-horizon, self-verifying autonomous coding agent — verdicts grounded in execution, not LLM agreement."
+requires-python = ">=3.10"
+dependencies = ["anthropic", "pytest"]
+
+[tool.setuptools.packages.find]
+include = ["keel*"]
