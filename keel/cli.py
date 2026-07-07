@@ -55,14 +55,28 @@ def cmd_init(args) -> int:
         spec=args.spec or "",
     )
     path = save_spec(os.getcwd(), acc)
-    print(f"wrote {path}")
+    print(f"wrote {path}", file=sys.stderr)
+    if not args.no_validate and acc.checks:
+        from keel.planner import validate_contract
+        rep = validate_contract(os.getcwd(), acc)
+        if acc.baseline_cmd and not rep.baseline_ok:
+            print("  ⚠ baseline does not pass on the current code — fix the repo before gating.", file=sys.stderr)
+        for cmd, why in rep.rejected:
+            print(f"  ⚠ weak check ({why}): {cmd}", file=sys.stderr)
+        print(f"  {len(rep.kept)}/{len(acc.checks)} checks are execution-checkable (red now → green when done).",
+              file=sys.stderr)
     return 0
 
 
-def cmd_plan(_args) -> int:
-    print("keel plan: Stage 3 — synthesizes .keel/spec.json from a vague goal via the in-session model.",
-          file=sys.stderr)
-    return 1
+def cmd_plan(args) -> int:
+    from keel.planner import plan
+    from keel.llm import AnthropicLLM
+    acc, rep = plan(args.goal, os.getcwd(), AnthropicLLM())
+    for cmd, why in rep.rejected:
+        print(f"  dropped weak check ({why}): {cmd}", file=sys.stderr)
+    print(f"keel plan: wrote .keel/spec.json — {len(acc.checks)} execution-validated criteria "
+          f"(baseline_ok={rep.baseline_ok}).", file=sys.stderr)
+    return 0 if acc.checks else 1
 
 
 def main(argv=None) -> int:
@@ -76,8 +90,9 @@ def main(argv=None) -> int:
     pi.add_argument("--check", action="append", help="an acceptance command that must succeed (repeatable)")
     pi.add_argument("--baseline", help="the pre-existing suite command that must not regress")
     pi.add_argument("--spec", help="natural-language spec (drives adversarial refutation)")
+    pi.add_argument("--no-validate", action="store_true", help="skip the execution grounding of the contract")
 
-    pp = sub.add_parser("plan", help="(Stage 3) synthesize a spec from a vague goal")
+    pp = sub.add_parser("plan", help="(Stage 3) synthesize + execution-validate a spec from a vague goal")
     pp.add_argument("goal")
 
     args = p.parse_args(argv)

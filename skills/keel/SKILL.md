@@ -25,6 +25,11 @@ literally cannot declare the task done until execution proves it.
    check doesn't exist yet, your first job is to write that test — the contract comes before the code.
    The `--check` set must **cover** the goal: if all checks pass, the goal is genuinely met.
 
+   **Each check must be RED right now** — it must fail on the current, unbuilt code, proving it tests
+   behavior that doesn't exist yet. `keel init` runs your checks and warns about any that already pass
+   ("covers nothing"). A check that's green before you start the work is worthless. Red now → green
+   when done is the whole contract.
+
 3. **Do the work.** Implement against the contract in the normal Claude Code loop.
 
 4. **Let the gate certify it.** When you try to finish, the Keel `Stop` hook runs `keel verify`. If any

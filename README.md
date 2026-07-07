@@ -49,9 +49,12 @@ bin/keel                     launcher                keel/exec.py       run cmd 
   a self-report reviewer catches 0/3; adversarial refutation catches a submission passing a weak test.
 - **Stage 2** — the gate **DONE + tested**: the `Stop`-hook contract blocks a false "done" with evidence,
   certifies real completion, records a durable ledger. (`tests/`, no API key.)
+- **Stage 3** — the planner **DONE + tested**: vague goal → `.keel/spec.json`, but it grounds its own
+  contract in execution — a check is kept only if it's **red now** (fails on the unbuilt code); trivial
+  always-green checks are rejected. red-now → green-when-done is the whole contract. (`tests/`, no key.)
 
-Next: Stage 3 (`/keel` planner turns vague goals into contracts), Stage 4 (refuter subagent + durable
-resume), Stage 5 (eval: Keel-gated vs plain Claude Code — false-"done" caught).
+Next: Stage 4 (refuter subagent producing real counterexamples + durable resume across a killed session),
+Stage 5 (eval: Keel-gated vs plain Claude Code — false-"done" caught).
 
 ## Not cub
 
