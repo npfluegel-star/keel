@@ -32,6 +32,7 @@ def _project(sol_src: str, with_spec: bool = True) -> str:
             checks=[f"{PY} -m pytest -x -q test_acc.py"],
             baseline_cmd=f"{PY} -m pytest -x -q test_baseline.py",
             spec="add(a, b) returns the integer sum; mul must keep working.",
+            allow_adversarial=False,   # Stage 2 exercises the grounded gate; refutation is Stage 4
         ))
     return d
 

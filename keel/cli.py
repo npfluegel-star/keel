@@ -12,6 +12,7 @@ the spec from a vague goal via the in-session model.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 
@@ -19,31 +20,58 @@ import sys
 def cmd_verify(_args) -> int:
     project = os.getcwd()
     from keel.spec import load_spec, spec_path
-    from keel.verifier import verify
+    from keel.gate import run_gate, GateResult
     from keel import ledger
 
     if not os.path.exists(spec_path(project)):
         return 0  # no Keel contract here → nothing to gate; let the agent stop
 
-    acc = load_spec(project)
-    # The pure gate runs execution-grounded checks only (no key). Adversarial refutation is added by the
-    # in-session refuter subagent (Stage 4); when an LLM is wired, pass llm=..., n_refuters=N.
-    verdict = verify(project, acc, llm=None, n_refuters=0)
-    ledger.append(project, verdict)
+    res = run_gate(project, load_spec(project))
+    ledger.append(project, GateResult(res.status, res.reason, res.evidence))  # has .passed
 
-    if verdict.passed:
-        print("keel: certified — every grounded check passed. OK to stop.", file=sys.stderr)
+    if res.status == "certified":
+        print(f"keel: CERTIFIED — {res.reason}. OK to stop.", file=sys.stderr)
         return 0
 
-    failing = [e for e in verdict.evidence if not e.passed]
-    out = [f"keel: NOT DONE — {verdict.reason}.", "The task is not complete. Failing checks:"]
-    for e in failing:
-        out.append(f"  • [{e.kind}] {e.name}")
-        if e.detail.strip():
-            out.append("    " + e.detail.strip().replace("\n", "\n    "))
-    out.append("Fix these and continue — do not stop until `keel verify` passes.")
+    heading = {
+        "grounded_fail": "NOT DONE — a check failed",
+        "need_refutation": "NOT DONE — no adversarial refutation attempted",
+        "refuted": "NOT DONE — a refuter found a real defect",
+    }.get(res.status, "NOT DONE")
+    out = [f"keel: {heading}.", res.reason]
+    failing = [e for e in res.evidence if not e.passed]
+    if failing:
+        out.append("Failing evidence:")
+        for e in failing:
+            out.append(f"  • [{e.kind}] {e.name}")
+            if e.detail.strip():
+                out.append("    " + e.detail.strip().replace("\n", "\n    "))
+    out.append("Do not stop until `keel verify` passes.")
     print("\n".join(out), file=sys.stderr)
     return 2
+
+
+def cmd_status(_args) -> int:
+    project = os.getcwd()
+    from keel.spec import load_spec, spec_path
+    from keel.gate import refutation_files
+    if not os.path.exists(spec_path(project)):
+        print("keel: no contract in this project (.keel/spec.json absent).", file=sys.stderr)
+        return 0
+    acc = load_spec(project)
+    ledger_path = os.path.join(project, ".keel", "ledger.jsonl")
+    attempts = last = None
+    if os.path.exists(ledger_path):
+        lines = [l for l in open(ledger_path).read().splitlines() if l.strip()]
+        attempts = len(lines)
+        if lines:
+            last = json.loads(lines[-1])
+    print(f"goal:        {acc.goal or '(unset)'}", file=sys.stderr)
+    print(f"checks:      {len(acc.checks)} execution-checkable", file=sys.stderr)
+    print(f"refutations: {len(refutation_files(project))} attempted", file=sys.stderr)
+    print(f"attempts:    {attempts if attempts is not None else 0}", file=sys.stderr)
+    print(f"last verdict:{' ' + (last['reason'] if last else '(none yet)')}", file=sys.stderr)
+    return 0
 
 
 def cmd_init(args) -> int:
@@ -54,6 +82,8 @@ def cmd_init(args) -> int:
         baseline_cmd=args.baseline or "",
         spec=args.spec or "",
     )
+    from keel.gate import reset_refutations
+    reset_refutations(os.getcwd())                 # a new contract invalidates old refutations
     path = save_spec(os.getcwd(), acc)
     print(f"wrote {path}", file=sys.stderr)
     if not args.no_validate and acc.checks:
@@ -95,8 +125,10 @@ def main(argv=None) -> int:
     pp = sub.add_parser("plan", help="(Stage 3) synthesize + execution-validate a spec from a vague goal")
     pp.add_argument("goal")
 
+    sub.add_parser("status", help="show the current contract, refutations, and verdict history (resume view)")
+
     args = p.parse_args(argv)
-    return {"verify": cmd_verify, "init": cmd_init, "plan": cmd_plan}[args.cmd](args)
+    return {"verify": cmd_verify, "init": cmd_init, "plan": cmd_plan, "status": cmd_status}[args.cmd](args)
 
 
 if __name__ == "__main__":

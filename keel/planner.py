@@ -74,6 +74,9 @@ def plan(goal: str, project_dir: str, llm, save: bool = True) -> tuple:
         with open(full, "w") as f:
             f.write(content)
 
+    from keel.gate import reset_refutations
+    reset_refutations(project_dir)                 # a new contract invalidates old refutations
+
     proposed = Acceptance(goal=goal, spec=d.get("spec", ""),
                           baseline_cmd=d.get("baseline_cmd", ""), checks=list(d.get("checks") or []))
     report = validate_contract(project_dir, proposed)

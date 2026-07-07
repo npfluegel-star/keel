@@ -52,9 +52,13 @@ bin/keel                     launcher                keel/exec.py       run cmd 
 - **Stage 3** — the planner **DONE + tested**: vague goal → `.keel/spec.json`, but it grounds its own
   contract in execution — a check is kept only if it's **red now** (fails on the unbuilt code); trivial
   always-green checks are rejected. red-now → green-when-done is the whole contract. (`tests/`, no key.)
+- **Stage 4** — adversarial refutation + durable resume **DONE + tested**: the gate won't certify
+  grounded-passing work until an in-session refuter has written counterexample tests to
+  `.keel/refutations/`; it runs them (key-free) and blocks on a real defect. The contract, ledger, and
+  verdict survive a killed session — separate `keel verify` processes keep enforcing the same spec.
+  (`tests/test_stage4.py`, no key.)
 
-Next: Stage 4 (refuter subagent producing real counterexamples + durable resume across a killed session),
-Stage 5 (eval: Keel-gated vs plain Claude Code — false-"done" caught).
+Next: Stage 5 (eval: Keel-gated vs plain Claude Code — false-"done" caught, measured).
 
 ## Not cub
 
