@@ -21,10 +21,26 @@ import sys
 from dataclasses import dataclass, field
 
 from keel import exec as _exec
+from keel import mutation
 from keel.spec import KEEL_DIR
 from keel.verifier import Evidence, verify
 
 REFUTATIONS_DIR = os.path.join(KEEL_DIR, "refutations")
+
+
+def load_active_contract(project_dir: str):
+    """Return (acceptance, source) where source is 'signed' | 'unsigned' | None.
+
+    A frozen (signed) contract in the external trust store is authoritative — the repo's own spec.json is
+    ignored. Tampering/deletion of a frozen contract raises integrity.ContractError (a hard FAIL)."""
+    from keel import integrity
+    from keel.spec import load_spec, spec_path
+    frozen = integrity.load_verified(project_dir)          # raises ContractError on tamper/untrusted key
+    if frozen is not None:
+        return frozen, "signed"
+    if os.path.exists(spec_path(project_dir)):
+        return load_spec(project_dir), "unsigned"
+    return None, None
 
 
 @dataclass
@@ -52,17 +68,24 @@ def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResu
     if not acceptance.allow_adversarial:
         return GateResult("certified", "grounded checks passed (adversarial disabled)", ev)
 
-    # Phase 2 — adversarial refutation, by artifact.
-    refs = refutation_files(project_dir)
-    if len(refs) < min_refutations:
+    # Phase 2 — adversarial refutation, by artifact. A refutation counts only if it has TEETH
+    # (kills a mutant); a toothless `assert True` is ignored, so it can't satisfy the demand.
+    srcs = mutation.source_files(project_dir)
+    toothy, toothless = [], []
+    for path in refutation_files(project_dir):
+        (toothy if mutation.has_teeth(project_dir, path, srcs) else toothless).append(path)
+
+    if len(toothy) < min_refutations:
+        tl = ", ".join(os.path.basename(p) for p in toothless)
         return GateResult(
             "need_refutation",
-            f"grounded checks pass, but only {len(refs)}/{min_refutations} adversarial refutations have "
-            "been attempted. Spawn the `keel-refuter` subagent to write independent counterexample tests "
-            f"to {REFUTATIONS_DIR}/ (each must be red only if the code is actually wrong), then stop again.",
+            f"grounded checks pass, but only {len(toothy)}/{min_refutations} adversarial refutations have "
+            f"TEETH (must fail on an injected bug){' — toothless: ' + tl if tl else ''}. Spawn the "
+            f"`keel-refuter` subagent to write independent counterexample tests to {REFUTATIONS_DIR}/ that "
+            "actually catch a defect, then stop again.",
             ev,
         )
-    for path in refs:
+    for path in toothy:
         r = _exec.run(project_dir, f"{sys.executable} -m pytest -x -q {path}")
         ev.append(Evidence("adversarial", os.path.basename(path), r.ok, r.tail))
         if not r.ok:
@@ -72,7 +95,7 @@ def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResu
                 "The work has a real defect — fix it, don't delete the test.",
                 ev,
             )
-    return GateResult("certified", f"grounded checks + {len(refs)} adversarial refutation(s) all passed", ev)
+    return GateResult("certified", f"grounded checks + {len(toothy)} adversarial refutation(s) with teeth all passed", ev)
 
 
 def reset_refutations(project_dir: str) -> None:

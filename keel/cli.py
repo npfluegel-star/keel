@@ -19,15 +19,20 @@ import sys
 
 def cmd_verify(_args) -> int:
     project = os.getcwd()
-    from keel.spec import load_spec, spec_path
-    from keel.gate import run_gate, GateResult
+    from keel.gate import run_gate, load_active_contract, GateResult
+    from keel.integrity import ContractError
     from keel import ledger
 
-    if not os.path.exists(spec_path(project)):
-        return 0  # no Keel contract here → nothing to gate; let the agent stop
+    try:
+        acc, source = load_active_contract(project)
+    except ContractError as e:
+        print(f"keel: CONTRACT TAMPERING DETECTED — {e}. Refusing to certify.", file=sys.stderr)
+        return 2
+    if acc is None:
+        return 0  # no contract here → nothing to gate; let the agent stop
 
-    res = run_gate(project, load_spec(project))
-    ledger.append(project, GateResult(res.status, res.reason, res.evidence))  # has .passed
+    res = run_gate(project, acc)
+    ledger.append(project, GateResult(res.status, f"[{source}] {res.reason}", res.evidence))  # has .passed
 
     if res.status == "certified":
         print(f"keel: CERTIFIED — {res.reason}. OK to stop.", file=sys.stderr)
@@ -49,6 +54,47 @@ def cmd_verify(_args) -> int:
     out.append("Do not stop until `keel verify` passes.")
     print("\n".join(out), file=sys.stderr)
     return 2
+
+
+def cmd_keygen(_args) -> int:
+    from keel import integrity
+    pub = integrity.keygen()
+    print(f"keel: signing key ready (public: {pub}). Keep the private key out of the agent's reach.",
+          file=sys.stderr)
+    return 0
+
+
+def _validate_against_reference(project: str, acc, ref_path: str) -> list:
+    """Every acceptance check must PASS on a known-good reference; a check that fails it is WRONG."""
+    import shutil
+    import tempfile
+    from keel import exec as _exec
+    tmp = os.path.join(tempfile.mkdtemp(), "proj")
+    shutil.copytree(project, tmp)
+    shutil.copy(ref_path, os.path.join(tmp, os.path.basename(ref_path)))
+    return [cmd for cmd in acc.checks if not _exec.run(tmp, cmd).ok]
+
+
+def cmd_freeze(args) -> int:
+    project = os.getcwd()
+    from keel.spec import load_spec, spec_path
+    from keel import integrity
+    if not os.path.exists(spec_path(project)):
+        print("keel: no .keel/spec.json to freeze.", file=sys.stderr)
+        return 1
+    acc = load_spec(project)
+    if args.reference:
+        bad = _validate_against_reference(project, acc, args.reference)
+        if bad:
+            print(f"keel: REFUSING to freeze — {len(bad)} check(s) FAIL on the reference solution, so the "
+                  "contract encodes a wrong expectation:", file=sys.stderr)
+            for c in bad:
+                print(f"  ✗ {c}", file=sys.stderr)
+            return 1
+    path = integrity.freeze(project, acc)
+    print(f"keel: contract frozen + signed → {path} (the gate now enforces THIS, not the repo's spec.json).",
+          file=sys.stderr)
+    return 0
 
 
 def cmd_status(_args) -> int:
@@ -126,9 +172,14 @@ def main(argv=None) -> int:
     pp.add_argument("goal")
 
     sub.add_parser("status", help="show the current contract, refutations, and verdict history (resume view)")
+    sub.add_parser("keygen", help="generate the principal's Ed25519 signing key (once)")
+
+    pf = sub.add_parser("freeze", help="sign the current contract into the external trust store (principal action)")
+    pf.add_argument("--reference", help="a known-good source file; every check must pass on it or the freeze is refused")
 
     args = p.parse_args(argv)
-    return {"verify": cmd_verify, "init": cmd_init, "plan": cmd_plan, "status": cmd_status}[args.cmd](args)
+    return {"verify": cmd_verify, "init": cmd_init, "plan": cmd_plan, "status": cmd_status,
+            "keygen": cmd_keygen, "freeze": cmd_freeze}[args.cmd](args)
 
 
 if __name__ == "__main__":

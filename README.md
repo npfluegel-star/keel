@@ -61,8 +61,20 @@ bin/keel                     launcher                keel/exec.py       run cmd 
   trust-the-agent 0/6) with 0 false blocks** — and one is caught only by adversarial refutation, which the
   weak acceptance test missed. Reproducible: `python -m keel.eval` → [`docs/eval.md`](docs/eval.md).
 
+- **Stage 6** — hardening **DONE + tested**: a red-team broke the v0 gate four ways (edit the contract,
+  toothless refutation, delete the contract, wrong contract). All four are now closed — **signed external
+  contract** (`keel freeze`, Ed25519, trust store outside the repo → tampering/deletion detected),
+  **mutation-gated refutations** (a refutation counts only if it kills a mutant), and **reference-validated
+  freeze** (a check that fails a known-good solution is rejected). `tests/test_hardening.py` re-runs all
+  four attacks and proves each now fails to break the gate. Honest limits + the tamper-*proof* CI form:
+  [`docs/threat-model.md`](docs/threat-model.md).
+
 **Install it and try it live: [`INSTALL.md`](INSTALL.md)** (session-scoped `claude --plugin-dir` or a
 persistent dev install; a 60-second demo in [`examples/demo`](examples/demo)).
+
+> **The core principle:** the trust root can't live inside the thing being verified. In-repo, the gate is
+> a strong *honesty aid*; with a signed contract run in CI where the agent can't reach it, it's a genuinely
+> adversarial gate. Same lesson as Cloak (external proof) and Veil (hardware attestation).
 
 ## Not cub
 
