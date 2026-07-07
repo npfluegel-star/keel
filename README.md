@@ -57,8 +57,12 @@ bin/keel                     launcher                keel/exec.py       run cmd 
   `.keel/refutations/`; it runs them (key-free) and blocks on a real defect. The contract, ledger, and
   verdict survive a killed session — separate `keel verify` processes keep enforcing the same spec.
   (`tests/test_stage4.py`, no key.)
+- **Stage 5** — the eval **DONE**: across labeled tasks, **Keel catches 6/6 false-"done"s (naive
+  trust-the-agent 0/6) with 0 false blocks** — and one is caught only by adversarial refutation, which the
+  weak acceptance test missed. Reproducible: `python -m keel.eval` → [`docs/eval.md`](docs/eval.md).
 
-Next: Stage 5 (eval: Keel-gated vs plain Claude Code — false-"done" caught, measured).
+**Install it and try it live: [`INSTALL.md`](INSTALL.md)** (session-scoped `claude --plugin-dir` or a
+persistent dev install; a 60-second demo in [`examples/demo`](examples/demo)).
 
 ## Not cub
 

@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/bin/keel verify",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/keel\" verify",
             "timeout": 300
           }
         ]

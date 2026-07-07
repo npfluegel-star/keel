@@ -1,0 +1,9 @@
+{
+  "goal": "Implement add(a, b) returning the integer sum, without breaking mul(a, b).",
+  "spec": "add(a, b) returns a + b for integers; mul(a, b) must keep working.",
+  "baseline_cmd": "python3 -c \"import sol; assert sol.mul(3,4)==12\"",
+  "checks": [
+    "python3 -c \"import sol; assert sol.add(2,3)==5 and sol.add(-1,1)==0 and sol.add(0,0)==0\""
+  ],
+  "allow_adversarial": false
+}

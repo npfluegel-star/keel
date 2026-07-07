@@ -1,0 +1,11 @@
+{
+  "name": "keel-marketplace",
+  "owner": { "name": "Nick Pfluegel" },
+  "plugins": [
+    {
+      "name": "keel",
+      "source": ".",
+      "description": "Execution-grounded verification gate: Claude Code can't declare a coding task done until tests, baseline, and adversarial refuters all pass. Certified, not corroborated."
+    }
+  ]
+}
