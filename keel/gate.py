@@ -80,7 +80,11 @@ def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResu
     adversarial_satisfied = False
     if acceptance.properties:
         props = acceptance.properties
-        if props.get("proof_domain"):                     # Layer 4: exhaustive over a bounded domain
+        if props.get("formal"):                           # Layer 4+: unbounded symbolic / proof-carrying
+            from keel import formal as _formal
+            ok, detail = _formal.formal_verify(project_dir, props)
+            kind = "formal"
+        elif props.get("proof_domain"):                   # Layer 4: exhaustive over a bounded domain
             from keel import proof as _proof
             ok, detail = _proof.bounded_prove(project_dir, props)
             kind = "proof"

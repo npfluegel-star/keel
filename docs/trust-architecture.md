@@ -16,7 +16,7 @@ bounties, optimistic rollups). Keel composes those battle-tested mechanisms.
 | **0** Spec as trust-root | a small **signed** spec (properties/reference/invariants), not code or point-tests | `integrity`, `spec` | "who watches the tests" | ✅ |
 | **2** Coverage | property + **differential** + **metamorphic** fuzz over the input space + seeded **repeats** | `property` | **5E** overfit, **5F** flaky | ✅ tested |
 | **1** Isolation | CI/external runner: clean checkout, **signed contract from a protected store**, **pinned toolchain** | `ci` + `.github/workflows/keel.yml` | **5A** self-freeze, **5B** `KEEL_HOME` hijack, **5D** PATH shim | ✅ tested |
-| **4** Proof for the core | **bounded-exhaustive** — enumerate the whole finite domain vs a reference (total coverage) | `proof` | Root C *absolutely*, over the domain | ✅ tested |
+| **4** Proof for the core | **bounded-exhaustive** (finite domain) + **formal/symbolic** (crosshair/Z3, UNBOUNDED) + proof-carrying (external checker) | `proof`, `formal` | Root C over the domain; **6D coverage ceiling**; explores dormant-trigger branches (**6A**) symbolically | ✅ tested |
 | **5** Optimistic finality | provisional→final only by surviving a challenge window; a counterexample wins a **bond** | `challenge` | the irreducible residual | ✅ tested (symbolic bond) |
 | **3** Independence | N-version: grounded + fuzz + proof + static (**info-flow**) + capability must **agree** | `ensemble` | correlated blind spots, obvious **dormant triggers** (6A) | ✅ tested |
 | **6** Capability confinement | run under a PEP-578 audit hook; the signed contract declares allowed effects (default **pure**) | `capability` | **side-effect blindness** (6B) | ✅ tested |
