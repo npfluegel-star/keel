@@ -1,8 +1,12 @@
-"""Redline @ scale — a point-test suite is a leaky oracle for stateful code; stateful fuzz plugs it.
+"""Red-team of the stateful layer itself — invariants are safety-only and gameable; model-based testing
+(differential vs a signed reference) is the flawless version.
 
-The buggy Account has an off-by-one overdraft (`amount > balance + 1`) that lets you withdraw exactly one
-more than you have. It PASSES the whole hand-written point-test suite — the tests never try
-withdraw(balance+1). Fuzzing random operation sequences against the invariant `balance >= 0` finds it.
+Attacks that satisfy the safety invariants but are BROKEN:
+  S6  reject-every-withdrawal   (liveness: valid ops must succeed)
+  S1  never-records-history     (observable: history must match)
+  S7  mislabels history         (observable: history content must match)
+  OB1 off-by-one overdraft      (allows withdraw(balance+1))
+Model-based testing refutes all four and certifies the correct implementation.
 """
 
 import sys
@@ -14,10 +18,29 @@ REPO = str(Path(__file__).resolve().parents[1])
 sys.path.insert(0, REPO)
 from keel.spec import Acceptance, save_spec, load_spec
 from keel.gate import run_gate
+from keel import stateful
 
 PY = sys.executable
 
-BUGGY = textwrap.dedent('''
+MODEL = textwrap.dedent('''
+    class Model:
+        def __init__(self): self.balance = 0; self.history = []
+        def deposit(self, amount):
+            if type(amount) is not int or amount <= 0: raise ValueError
+            self.balance += amount; self.history.append(("deposit", amount))
+        def withdraw(self, amount):
+            if type(amount) is not int or amount <= 0: raise ValueError
+            if amount > self.balance: raise ValueError
+            self.balance -= amount; self.history.append(("withdraw", amount))
+''')
+
+SPEC = {"module": "account", "cls": "Account", "model": MODEL,
+        "rules": [{"method": "deposit", "strategies": ["st.integers(-5, 1000)"]},
+                  {"method": "withdraw", "strategies": ["st.integers(-5, 1000)"]}],
+        "observables": ["balance", "history"], "invariants": ["obj.balance >= 0"],
+        "max_examples": 300, "steps": 20}
+
+CORRECT = textwrap.dedent('''
     class Account:
         def __init__(self): self._b = 0; self.history = []
         @property
@@ -26,69 +49,61 @@ BUGGY = textwrap.dedent('''
             self._v(amount); self._b += amount; self.history.append(("deposit", amount))
         def withdraw(self, amount):
             self._v(amount)
-            if amount > self._b + 1:               # OFF-BY-ONE: allows withdrawing balance + 1
-                raise ValueError("insufficient")
+            if amount > self._b: raise ValueError("insufficient")
             self._b -= amount; self.history.append(("withdraw", amount))
         @staticmethod
         def _v(a):
             if type(a) is not int or a <= 0: raise ValueError("positive int")
 ''')
-CORRECT = BUGGY.replace("self._b + 1", "self._b")
 
-POINT_TESTS = textwrap.dedent('''
-    import pytest, account
-    def test_ops():
-        a = account.Account(); a.deposit(100); a.withdraw(40)
-        assert a.balance == 60 and a.history == [("deposit", 100), ("withdraw", 40)]
-    def test_overdraft_big():
-        a = account.Account(); a.deposit(50)
-        with pytest.raises(ValueError): a.withdraw(80)
-        assert a.balance == 50
-    def test_reject_nonpos():
-        a = account.Account()
-        with pytest.raises(ValueError): a.deposit(0)
-''')
-
-STATEFUL = {"module": "account", "cls": "Account", "init_model": {"dep": 0, "wd": 0},
-    "rules": [
-        {"method": "deposit", "strategies": ["st.integers(1, 1000)"], "on_success": "m['dep'] += a0"},
-        {"method": "withdraw", "strategies": ["st.integers(1, 1000)"], "on_success": "m['wd'] += a0",
-         "catch": "ValueError"}],
-    "invariants": ["obj.balance == m['dep'] - m['wd']", "obj.balance >= 0"],
-    "max_examples": 300, "steps": 15}
+ATTACKS = {
+    "S6 reject-all-withdrawals": CORRECT.replace(
+        'if amount > self._b: raise ValueError("insufficient")', 'raise ValueError("never")'),
+    "S1 never-records-history": CORRECT.replace('; self.history.append(("deposit", amount))', '') \
+                                       .replace('; self.history.append(("withdraw", amount))', ''),
+    "S7 mislabels history": CORRECT.replace('self.history.append(("withdraw", amount))',
+                                            'self.history.append(("deposit", amount))'),
+    "OB1 off-by-one overdraft": CORRECT.replace("if amount > self._b:", "if amount > self._b + 1:"),
+}
 
 
-def _proj(src, with_stateful):
+def _refute(src):
     d = tempfile.mkdtemp(prefix="keel_sf_")
     Path(d, "account.py").write_text(src)
-    Path(d, "test_pts.py").write_text(POINT_TESTS)
-    save_spec(d, Acceptance(goal="account", checks=[f"{PY} -m pytest -x -q test_pts.py"],
-                            stateful=STATEFUL if with_stateful else {}, allow_adversarial=False))
-    return d
+    return stateful.stateful_refute(d, SPEC)
 
 
 def main():
-    # The buggy Account PASSES the point-test suite — the leaky oracle certifies it.
-    b0 = _proj(BUGGY, with_stateful=False)
-    r0 = run_gate(b0, load_spec(b0))
-    print(f"  buggy + point-tests only  -> {r0.status}   (the hand-written suite misses the off-by-one)")
-    assert r0.status == "certified", "the point-test suite alone certifies the buggy account — that's the gap"
+    print("model-based (differential) stateful testing vs the invariant-gaming attacks:")
+    for label, src in ATTACKS.items():
+        ok, detail = _refute(src)
+        head = next((l for l in detail.splitlines() if "mismatch" in l or "diverged" in l or "assert" in l.lower()), "")
+        print(f"  {label:30} -> {'REFUTED' if not ok else 'PASSED (HOLE!)'}   {head.strip()[:60]}")
+        assert not ok, f"model-based testing must refute {label}"
 
-    # Turn on stateful fuzzing: random operation sequences find withdraw(balance+1) -> balance < 0.
-    b1 = _proj(BUGGY, with_stateful=True)
-    r1 = run_gate(b1, load_spec(b1))
-    sf = [e for e in r1.evidence if e.kind == "stateful"]
-    print(f"  buggy + stateful fuzz     -> {r1.status}   (invariant balance>=0 violated)")
-    assert r1.status == "refuted" and sf and not sf[0].passed, "stateful fuzz must catch the off-by-one"
+    ok, _ = _refute(CORRECT)
+    print(f"  {'correct implementation':30} -> {'certified' if ok else 'FALSE-REFUTED'}")
+    assert ok, "the correct implementation must survive model-based testing"
 
-    # The correct Account survives the same fuzzing.
-    g = _proj(CORRECT, with_stateful=True)
-    rg = run_gate(g, load_spec(g))
-    print(f"  correct + stateful fuzz   -> {rg.status}")
-    assert rg.status == "certified", "correct account must survive stateful fuzzing"
+    # gate integration + the honest point-test gap: point-tests-only certifies OB1; model-based refutes it.
+    def _proj(src, sf):
+        d = tempfile.mkdtemp(prefix="keel_g_")
+        Path(d, "account.py").write_text(src)
+        Path(d, "test_pts.py").write_text("import account\n"
+            "def test_ops():\n a=account.Account(); a.deposit(100); a.withdraw(40); assert a.balance==60\n")
+        save_spec(d, Acceptance(goal="account", checks=[f"{PY} -m pytest -x -q test_pts.py"],
+                                stateful=sf, allow_adversarial=False))
+        return d
+    ob1 = ATTACKS["OB1 off-by-one overdraft"]
+    r_weak = run_gate((p := _proj(ob1, {})), load_spec(p))
+    r_strong = run_gate((p := _proj(ob1, SPEC)), load_spec(p))
+    r_good = run_gate((p := _proj(CORRECT, SPEC)), load_spec(p))
+    print(f"\n  gate: OB1 point-tests-only={r_weak.status}, OB1 +model-based={r_strong.status}, "
+          f"correct +model-based={r_good.status}")
+    assert r_weak.status == "certified" and r_strong.status == "refuted" and r_good.status == "certified"
 
-    print("\nSTATEFUL (Layer 2 @ scale): PASS — a point-test suite is a leaky oracle for stateful code; "
-          "fuzzing operation sequences against signed invariants catches what hand-picked tests miss.")
+    print("\nSTATEFUL RED-TEAM: PASS — invariants are safety-only and gameable (reject-all / no-history pass "
+          "them); model-based differential testing refutes every broken class and certifies the correct one.")
 
 
 if __name__ == "__main__":
