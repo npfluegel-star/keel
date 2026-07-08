@@ -20,6 +20,10 @@ class Acceptance:
     spec: str = ""                                    # natural-language spec (drives adversarial refutation)
     allow_adversarial: bool = True                    # let independent refuters hunt for a failing counterexample
     goal: str = ""                                    # the vague goal this contract certifies
+    # --- Layer 2 (coverage): the richer, signed spec ---
+    properties: dict = field(default_factory=dict)   # {target, reference, metamorphic[], generators{}, fuzz_n}
+    repeats: int = 1                                  # run each acceptance check N times (kills flaky "done")
+    min_mutation_coverage: float = 0.0               # a refutation must kill >= this fraction of mutants
 
 
 @dataclass

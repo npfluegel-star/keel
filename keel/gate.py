@@ -59,32 +59,42 @@ def refutation_files(project_dir: str) -> list:
 
 
 def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResult:
-    # Phase 1 — grounded (baseline-guard + acceptance checks). No LLM.
-    v = verify(project_dir, acceptance, llm=None, n_refuters=0)
-    if not v.passed:
-        return GateResult("grounded_fail", v.reason, list(v.evidence))
+    from keel import property as _property
+
+    # Phase 1 — grounded (baseline-guard + acceptance checks), run `repeats` times so flaky "done" fails.
+    reps = max(1, getattr(acceptance, "repeats", 1))
+    v = None
+    for _ in range(reps):
+        v = verify(project_dir, acceptance, llm=None, n_refuters=0)
+        if not v.passed:
+            return GateResult("grounded_fail", v.reason + (f" (failed on 1 of {reps} runs)" if reps > 1 else ""),
+                              list(v.evidence))
     ev = list(v.evidence)
 
     if not acceptance.allow_adversarial:
         return GateResult("certified", "grounded checks passed (adversarial disabled)", ev)
 
-    # Phase 2 — adversarial refutation, by artifact. A refutation counts only if it has TEETH
+    # Phase 2a — property / differential / metamorphic FUZZ over the input space (Layer 2). A passing fuzz
+    # satisfies the adversarial demand on its own; a counterexample refutes overfit/flaky code the point
+    # checks miss.
+    adversarial_satisfied = False
+    if acceptance.properties:
+        ok, detail = _property.fuzz_refute(project_dir, acceptance.properties)
+        ev.append(Evidence("property", acceptance.properties.get("target", "fuzz"), ok, detail))
+        if not ok:
+            head = detail.strip().splitlines()[-1] if detail.strip() else "counterexample found"
+            return GateResult("refuted", f"property/differential fuzzing found a counterexample — {head}", ev)
+        adversarial_satisfied = True
+
+    # Phase 2b — adversarial refutation, by artifact. A refutation counts only if it has TEETH
     # (kills a mutant); a toothless `assert True` is ignored, so it can't satisfy the demand.
     srcs = mutation.source_files(project_dir)
+    min_cov = getattr(acceptance, "min_mutation_coverage", 0.0)
     toothy, toothless = [], []
     for path in refutation_files(project_dir):
-        (toothy if mutation.has_teeth(project_dir, path, srcs) else toothless).append(path)
+        (toothy if mutation.has_teeth(project_dir, path, srcs, min_coverage=min_cov) else toothless).append(path)
 
-    if len(toothy) < min_refutations:
-        tl = ", ".join(os.path.basename(p) for p in toothless)
-        return GateResult(
-            "need_refutation",
-            f"grounded checks pass, but only {len(toothy)}/{min_refutations} adversarial refutations have "
-            f"TEETH (must fail on an injected bug){' — toothless: ' + tl if tl else ''}. Spawn the "
-            f"`keel-refuter` subagent to write independent counterexample tests to {REFUTATIONS_DIR}/ that "
-            "actually catch a defect, then stop again.",
-            ev,
-        )
+    # run every present refutation on the real code — a failing one refutes regardless of the demand.
     for path in toothy:
         r = _exec.run(project_dir, f"{sys.executable} -m pytest -x -q {path}")
         ev.append(Evidence("adversarial", os.path.basename(path), r.ok, r.tail))
@@ -95,7 +105,20 @@ def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResu
                 "The work has a real defect — fix it, don't delete the test.",
                 ev,
             )
-    return GateResult("certified", f"grounded checks + {len(toothy)} adversarial refutation(s) with teeth all passed", ev)
+
+    if not adversarial_satisfied and len(toothy) < min_refutations:
+        tl = ", ".join(os.path.basename(p) for p in toothless)
+        return GateResult(
+            "need_refutation",
+            f"grounded checks pass, but adversarial coverage is insufficient: {len(toothy)}/{min_refutations} "
+            f"refutations with teeth and no property fuzzer{' — toothless: ' + tl if tl else ''}. Add signed "
+            f"`properties` (differential/metamorphic) or spawn the `keel-refuter` subagent to write "
+            f"counterexample tests to {REFUTATIONS_DIR}/, then stop again.",
+            ev,
+        )
+    detail = " + ".join(filter(None, ["property fuzz" if adversarial_satisfied else "",
+                                       f"{len(toothy)} refutation(s) with teeth" if toothy else ""]))
+    return GateResult("certified", f"grounded checks + adversarial ({detail or 'none required'}) all passed", ev)
 
 
 def reset_refutations(project_dir: str) -> None:

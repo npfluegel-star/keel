@@ -56,9 +56,11 @@ def _mutants(text: str):
         yield m
 
 
-def has_teeth(project_dir: str, refutation_path: str, source_files: list, max_mutants: int = 24) -> bool:
-    """True iff the refutation FAILS on at least one mutant of the source (i.e. it catches a real bug)."""
-    tested = 0
+def has_teeth(project_dir: str, refutation_path: str, source_files: list, max_mutants: int = 24,
+              min_coverage: float = 0.0) -> bool:
+    """A refutation has teeth if it FAILS on injected mutants. min_coverage=0 → kill ≥1 mutant; min_coverage>0
+    → kill ≥ that fraction of mutants (mutation COVERAGE, not just one)."""
+    total = killed = 0
     for src in source_files:
         full = os.path.join(project_dir, src)
         if not os.path.isfile(full):
@@ -66,18 +68,22 @@ def has_teeth(project_dir: str, refutation_path: str, source_files: list, max_mu
         original = open(full).read()
         try:
             for mutant in _mutants(original):
-                if mutant == original or tested >= max_mutants:
-                    continue
-                tested += 1
+                if total >= max_mutants:
+                    break
+                total += 1
                 with open(full, "w") as f:
                     f.write(mutant)
                 r = _exec.run(project_dir, f"{sys.executable} -m pytest -x -q {refutation_path}")
-                if not r.ok:                 # the refutation caught this injected bug → it has teeth
-                    return True
+                if not r.ok:                 # the refutation caught this injected bug
+                    killed += 1
+                    if min_coverage <= 0:    # teeth mode: one kill is enough
+                        return True
         finally:
             with open(full, "w") as f:
                 f.write(original)
-    return False
+    if total == 0:
+        return False
+    return killed >= 1 if min_coverage <= 0 else (killed / total) >= min_coverage
 
 
 def source_files(project_dir: str) -> list:
