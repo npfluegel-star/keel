@@ -90,6 +90,7 @@ def _canonical(project_dir: str, acc: Acceptance) -> str:
         "checks": list(acc.checks), "allow_adversarial": acc.allow_adversarial,
         "properties": acc.properties, "repeats": acc.repeats,
         "min_mutation_coverage": acc.min_mutation_coverage,
+        "ensemble": acc.ensemble, "finality": acc.finality,
         "files": _referenced_files(project_dir, acc),
     }, sort_keys=True)
 
@@ -130,4 +131,5 @@ def load_verified(project_dir: str, contract_id: str = None):
     return Acceptance(goal=d["goal"], spec=d["spec"], baseline_cmd=d["baseline_cmd"],
                       checks=d["checks"], allow_adversarial=d["allow_adversarial"],
                       properties=d.get("properties", {}), repeats=d.get("repeats", 1),
-                      min_mutation_coverage=d.get("min_mutation_coverage", 0.0))
+                      min_mutation_coverage=d.get("min_mutation_coverage", 0.0),
+                      ensemble=d.get("ensemble", []), finality=d.get("finality", {}))
