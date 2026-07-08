@@ -141,8 +141,11 @@ def stateful_refute(project_dir: str, spec: dict):
     """Run the stateful test. Dispatches: bounded-exhaustive (if `exhaustive` given) → model-based /
     invariant fuzz otherwise. Returns (ok, detail). ok=False => object diverged from the model / an
     invariant was violated."""
-    if not spec or not spec.get("module"):
+    if not spec or not (spec.get("module") or spec.get("induction")):
         return True, "no stateful spec"
+    if spec.get("induction"):                     # unbounded: prove the invariant by induction (crosshair)
+        from keel import induction
+        return induction.prove_inductive(project_dir, spec["induction"])
     if spec.get("exhaustive"):
         path = os.path.join(project_dir, "_keel_exhaustive.py")
         with open(path, "w") as f:
