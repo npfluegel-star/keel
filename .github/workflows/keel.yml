@@ -1,0 +1,28 @@
+# Keel — authoritative verification gate on every PR (Layer 1: isolation).
+#
+# The principal signs the contract OFFLINE (private key never leaves their machine) and ships only the
+# signed manifest + the PUBLIC key to CI as a secret. So CI can VERIFY but cannot re-sign — the agent
+# opening the PR has zero access to the trust store, the key, or the toolchain. Closes red-team 5A/5B/5D.
+#
+# Prepare the secret once (locally, as the principal):
+#   keel freeze --id "<owner>/<repo>"            # signs into ~/.keel/contracts + ~/.keel/keys
+#   tar -C ~/.keel -c contracts keys/keel_ed25519.pub | base64 | pbcopy   # PUBLIC key only, no private key
+#   # → paste as the KEEL_TRUST secret in the repo settings
+name: Keel gate
+on: [pull_request]
+jobs:
+  keel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -e . hypothesis cryptography pytest
+      - name: Restore trust store (signed contract + PUBLIC key only)
+        env: { KEEL_TRUST: "${{ secrets.KEEL_TRUST }}" }
+        run: |
+          mkdir -p "$HOME/.keel-trust"
+          echo "$KEEL_TRUST" | base64 -d | tar -x -C "$HOME/.keel-trust"
+      - name: Keel authoritative verify (blocks merge on failure)
+        run: keel ci-verify "$GITHUB_WORKSPACE" --trust "$HOME/.keel-trust" --id "${{ github.repository }}"

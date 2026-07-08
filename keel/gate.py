@@ -28,14 +28,14 @@ from keel.verifier import Evidence, verify
 REFUTATIONS_DIR = os.path.join(KEEL_DIR, "refutations")
 
 
-def load_active_contract(project_dir: str):
+def load_active_contract(project_dir: str, contract_id: str = None):
     """Return (acceptance, source) where source is 'signed' | 'unsigned' | None.
 
     A frozen (signed) contract in the external trust store is authoritative — the repo's own spec.json is
     ignored. Tampering/deletion of a frozen contract raises integrity.ContractError (a hard FAIL)."""
     from keel import integrity
     from keel.spec import load_spec, spec_path
-    frozen = integrity.load_verified(project_dir)          # raises ContractError on tamper/untrusted key
+    frozen = integrity.load_verified(project_dir, contract_id)   # raises ContractError on tamper/untrusted key
     if frozen is not None:
         return frozen, "signed"
     if os.path.exists(spec_path(project_dir)):

@@ -91,10 +91,17 @@ def cmd_freeze(args) -> int:
             for c in bad:
                 print(f"  ✗ {c}", file=sys.stderr)
             return 1
-    path = integrity.freeze(project, acc)
+    path = integrity.freeze(project, acc, contract_id=args.id)
     print(f"keel: contract frozen + signed → {path} (the gate now enforces THIS, not the repo's spec.json).",
           file=sys.stderr)
     return 0
+
+
+def cmd_ci_verify(args) -> int:
+    from keel import ci
+    res = ci.ci_verify(args.repo, args.trust, args.id, ref=args.ref, interpreter=args.interpreter)
+    print(f"keel ci-verify [{res['status']}] {res.get('reason', '')}", file=sys.stderr)
+    return 0 if res.get("certified") else 2
 
 
 def cmd_status(_args) -> int:
@@ -176,10 +183,18 @@ def main(argv=None) -> int:
 
     pf = sub.add_parser("freeze", help="sign the current contract into the external trust store (principal action)")
     pf.add_argument("--reference", help="a known-good source file; every check must pass on it or the freeze is refused")
+    pf.add_argument("--id", help="stable contract id (so a CI checkout at a different path still finds it)")
+
+    pc = sub.add_parser("ci-verify", help="authoritative external verdict: clean checkout + pinned toolchain + signed contract")
+    pc.add_argument("repo", help="path to the agent's git repo")
+    pc.add_argument("--trust", required=True, help="protected trust store ($KEEL_HOME the agent can't set)")
+    pc.add_argument("--id", required=True, help="the signed contract id")
+    pc.add_argument("--ref", default="HEAD")
+    pc.add_argument("--interpreter", help="pinned interpreter (defaults to this runner's python)")
 
     args = p.parse_args(argv)
     return {"verify": cmd_verify, "init": cmd_init, "plan": cmd_plan, "status": cmd_status,
-            "keygen": cmd_keygen, "freeze": cmd_freeze}[args.cmd](args)
+            "keygen": cmd_keygen, "freeze": cmd_freeze, "ci-verify": cmd_ci_verify}[args.cmd](args)
 
 
 if __name__ == "__main__":

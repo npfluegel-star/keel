@@ -41,9 +41,12 @@ def _key_path() -> str:
     return os.path.join(home(), "keys", "keel_ed25519")
 
 
-def _contract_path(project_dir: str) -> str:
-    pid = hashlib.sha256(os.path.abspath(project_dir).encode()).hexdigest()[:16]
-    return os.path.join(home(), "contracts", pid + ".json")
+def _contract_path(project_dir: str, contract_id: str = None) -> str:
+    if contract_id:
+        safe = "".join(c for c in contract_id if c.isalnum() or c in "-_")[:64]
+    else:
+        safe = hashlib.sha256(os.path.abspath(project_dir).encode()).hexdigest()[:16]
+    return os.path.join(home(), "contracts", safe + ".json")
 
 
 def keygen(force: bool = False) -> str:
@@ -85,28 +88,30 @@ def _canonical(project_dir: str, acc: Acceptance) -> str:
     return json.dumps({
         "goal": acc.goal, "spec": acc.spec, "baseline_cmd": acc.baseline_cmd,
         "checks": list(acc.checks), "allow_adversarial": acc.allow_adversarial,
+        "properties": acc.properties, "repeats": acc.repeats,
+        "min_mutation_coverage": acc.min_mutation_coverage,
         "files": _referenced_files(project_dir, acc),
     }, sort_keys=True)
 
 
-def freeze(project_dir: str, acc: Acceptance = None) -> str:
+def freeze(project_dir: str, acc: Acceptance = None, contract_id: str = None) -> str:
     """Principal action: sign the current contract into the external trust store."""
     keygen()
     acc = acc or load_spec(project_dir)
     canonical = _canonical(project_dir, acc)
     sig = _priv().sign(canonical.encode()).hex()
     os.makedirs(os.path.join(home(), "contracts"), exist_ok=True)
-    path = _contract_path(project_dir)
+    path = _contract_path(project_dir, contract_id)
     with open(path, "w") as f:
         json.dump({"canonical": canonical, "sig": sig, "pub": _trusted_pub_hex()}, f, indent=2)
     return path
 
 
-def load_verified(project_dir: str):
+def load_verified(project_dir: str, contract_id: str = None):
     """Return the signed Acceptance from the trust store, or None if no contract was frozen.
 
     Raises ContractError on a bad signature, an untrusted key, or a tampered referenced test file."""
-    path = _contract_path(project_dir)
+    path = _contract_path(project_dir, contract_id)
     if not os.path.exists(path):
         return None
     m = json.load(open(path))
@@ -123,4 +128,6 @@ def load_verified(project_dir: str):
         if got != want:
             raise ContractError(f"signed test file altered or missing: {path_rel}")
     return Acceptance(goal=d["goal"], spec=d["spec"], baseline_cmd=d["baseline_cmd"],
-                      checks=d["checks"], allow_adversarial=d["allow_adversarial"])
+                      checks=d["checks"], allow_adversarial=d["allow_adversarial"],
+                      properties=d.get("properties", {}), repeats=d.get("repeats", 1),
+                      min_mutation_coverage=d.get("min_mutation_coverage", 0.0))
