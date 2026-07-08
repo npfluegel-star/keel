@@ -102,8 +102,30 @@ def main():
           f"correct +model-based={r_good.status}")
     assert r_weak.status == "certified" and r_strong.status == "refuted" and r_good.status == "certified"
 
+    # BOUNDED-EXHAUSTIVE mode — total coverage over every op sequence up to depth 4, no sampling.
+    EX = {"module": "account", "cls": "Account", "model": MODEL, "observables": ["balance", "history"],
+          "exhaustive": {"depth": 4, "ops": [{"method": "deposit", "args": [[0, 1, 2, 3]]},
+                                             {"method": "withdraw", "args": [[0, 1, 2, 3]]}]}}
+    # a bug reachable ONLY on a specific sequence (balance must hit exactly 5) — a random fuzz can miss it.
+    MAGIC = CORRECT.replace("self._v(amount); self._b += amount; self.history.append((\"deposit\", amount))",
+                            "self._v(amount); self._b += amount\n"
+                            "        if self._b == 5: self._b += 1  # magic corruption on a specific sequence\n"
+                            "        self.history.append((\"deposit\", amount))")
+
+    def _proj_ex(src):
+        d = tempfile.mkdtemp(prefix="keel_ex_"); Path(d, "account.py").write_text(src)
+        return stateful.stateful_refute(d, EX)
+    okc, detc = _proj_ex(CORRECT)
+    okm, detm = _proj_ex(MAGIC)
+    print(f"\n  exhaustive: correct -> {'certified' if okc else 'FALSE-REFUTED'}  ({detc.strip().splitlines()[-1][:48]})")
+    print(f"  exhaustive: magic-number-bug (rare sequence) -> {'REFUTED' if not okm else 'MISSED (HOLE!)'}  "
+          f"({detm.strip().splitlines()[-1][:60]})")
+    assert okc and "PROVED" in detc, "bounded-exhaustive must prove the correct account over all sequences"
+    assert not okm and "DIVERGED" in detm, "bounded-exhaustive must catch the sequence-specific bug"
+
     print("\nSTATEFUL RED-TEAM: PASS — invariants are safety-only and gameable (reject-all / no-history pass "
-          "them); model-based differential testing refutes every broken class and certifies the correct one.")
+          "them); model-based differential testing refutes every broken class and certifies the correct one; "
+          "bounded-exhaustive proves the correct one over ALL short sequences and catches sequence-specific bugs.")
 
 
 if __name__ == "__main__":

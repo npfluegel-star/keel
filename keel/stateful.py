@@ -93,11 +93,65 @@ def build_driver(spec: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def build_exhaustive_driver(spec: dict) -> str:
+    """Bounded-EXHAUSTIVE mode — the proof-level cousin. Enumerate EVERY operation sequence up to depth D
+    over a finite argument domain, replaying on a fresh object + reference model and comparing at every
+    step. No sampling: if it passes, every short sequence is covered — the stateful analog of proof.py.
+
+    Contract: stateful.exhaustive = {depth: D, ops: [{method, args: [[dom0], [dom1], …]}]}.
+    """
+    mod, cls, ex = spec["module"], spec["cls"], spec["exhaustive"]
+    obs = spec.get("observables", [])
+    combos = []   # every concrete (method, arg-tuple) drawn from the finite domain
+    for op in ex["ops"]:
+        combos.append((op["method"], [list(t) for t in _product(op.get("args", []))]))
+    return (
+        f"import itertools\nimport {mod}\n{spec['model']}\n"
+        f"_OPS = []\n"
+        + "".join(f"_OPS += [({m!r}, tuple(a)) for a in {argsets!r}]\n" for m, argsets in combos)
+        + f"_DEPTH = {int(ex['depth'])}\n_OBS = {obs!r}\n"
+        "def _apply(t, meth, args):\n"
+        "    try:\n        getattr(t, meth)(*args); return None\n"
+        "    except Exception as e:\n        return type(e).__name__\n"
+        "def _check(obj, model, seq, step):\n"
+        "    oe = _apply(obj, *step); me = _apply(model, *step)\n"
+        "    if (oe is None) != (me is None):\n"
+        "        raise SystemExit(f'DIVERGED success on {seq} at {step}: obj={oe} model={me}')\n"
+        "    for _n in _OBS:\n"
+        "        if getattr(obj, _n) != getattr(model, _n):\n"
+        "            raise SystemExit(f'DIVERGED {_n} on {seq} at {step}: '\n"
+        "                             f'{getattr(obj, _n)!r} != {getattr(model, _n)!r}')\n"
+        "_count = 0\n"
+        "for _d in range(0, _DEPTH + 1):\n"
+        "    for _seq in itertools.product(_OPS, repeat=_d):\n"
+        f"        _obj = {mod}.{cls}(); _model = Model()\n"
+        "        for _i, _step in enumerate(_seq):\n"
+        "            _check(_obj, _model, _seq, _step)\n"
+        "        _count += 1\n"
+        "print(f'PROVED over {_count} sequences (depth<={_DEPTH}, |ops|={len(_OPS)})')\n"
+    )
+
+
+def _product(arg_domains):
+    import itertools
+    return list(itertools.product(*arg_domains)) if arg_domains else [()]
+
+
 def stateful_refute(project_dir: str, spec: dict):
-    """Run the stateful test. Returns (ok, detail). ok=False => the object diverged from the model or an
+    """Run the stateful test. Dispatches: bounded-exhaustive (if `exhaustive` given) → model-based /
+    invariant fuzz otherwise. Returns (ok, detail). ok=False => object diverged from the model / an
     invariant was violated."""
     if not spec or not spec.get("module"):
         return True, "no stateful spec"
+    if spec.get("exhaustive"):
+        path = os.path.join(project_dir, "_keel_exhaustive.py")
+        with open(path, "w") as f:
+            f.write(build_exhaustive_driver(spec))
+        try:
+            r = _exec.run(project_dir, f"{sys.executable} {os.path.basename(path)}", timeout=240)
+        finally:
+            os.remove(path)
+        return r.ok, r.tail
     path = os.path.join(project_dir, "_keel_stateful.py")
     with open(path, "w") as f:
         f.write(build_driver(spec))
