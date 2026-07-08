@@ -9,6 +9,10 @@ Certainty on *arbitrary* code is impossible (Rice's theorem). False-certify prob
 achievable — and that's how correctness is achieved everywhere real (audits, fuzzing, formal cores, bug
 bounties, optimistic rollups). Keel composes those battle-tested mechanisms.
 
+> This doc is the **enforcement** axis (who watches the checks). Its orthogonal partner is the
+> [verification ladder](verification-ladder.md) — the **oracle-strength** axis (how completely each target is
+> checked, from one example to a proof over all inputs / all reachable states). A verdict needs both.
+
 ## The layers (each multiplies the residual down)
 
 | Layer | Mechanism | Module | Closes | Status |
