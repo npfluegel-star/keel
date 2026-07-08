@@ -74,7 +74,7 @@ def open_finality(project_dir, acc, submitter="agent", bond=100.0, now=None):
          "min_surviving_rounds": fin.get("min_surviving_rounds", 2),
          "rounds_survived": 0, "bond": bond, "submitter": submitter,
          "target": (acc.properties or {}).get("target"), "reference": (acc.properties or {}).get("reference"),
-         "challenges": []}
+         "properties": acc.properties or {}, "challenges": []}
     _save(project_dir, s)
     return s
 
@@ -105,8 +105,12 @@ def submit_challenge(project_dir, args, challenger="challenger"):
         LedgerEscrow(os.path.join(project_dir, KEEL_DIR, "bonds.json")).award(challenger, s["bond"])
         _save(project_dir, s)
         return "won"
-    s["rounds_survived"] += 1                                  # the result held against this challenge
-    s["challenges"].append({"by": challenger, "args": list(args), "result": "survived"})
+    # only INDEPENDENT challengers count toward finality — the submitter can't Sybil its way to final (6E).
+    independent = challenger != s["submitter"]
+    if independent:
+        s["rounds_survived"] += 1
+    s["challenges"].append({"by": challenger, "args": list(args), "result": "survived",
+                            "counts": independent})
     _save(project_dir, s)
     return "survived"
 
@@ -115,6 +119,16 @@ def finalize(project_dir, now=None):
     s = _load(project_dir)
     if s["status"] != "provisional":
         return s["status"]
+    # Finality requires surviving an INDEPENDENT adversarial fuzz the submitter didn't choose (6E). Even if
+    # the agent self-dealt passing challenges, an independent fuzzer probes the whole space here.
+    if s.get("properties", {}).get("target"):
+        from keel import property as _property
+        ok, detail = _property.fuzz_refute(project_dir, s["properties"])
+        if not ok:
+            s["status"] = "refuted"
+            s["challenges"].append({"by": "independent-fuzz", "result": "won", "detail": detail.strip()[-120:]})
+            _save(project_dir, s)
+            return "refuted"
     now = now if now is not None else time.time()
     if now - s["opened_at"] >= s["window_s"] and s["rounds_survived"] >= s["min_surviving_rounds"]:
         s["status"] = "final"

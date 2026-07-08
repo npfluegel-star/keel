@@ -18,7 +18,8 @@ bounties, optimistic rollups). Keel composes those battle-tested mechanisms.
 | **1** Isolation | CI/external runner: clean checkout, **signed contract from a protected store**, **pinned toolchain** | `ci` + `.github/workflows/keel.yml` | **5A** self-freeze, **5B** `KEEL_HOME` hijack, **5D** PATH shim | ✅ tested |
 | **4** Proof for the core | **bounded-exhaustive** — enumerate the whole finite domain vs a reference (total coverage) | `proof` | Root C *absolutely*, over the domain | ✅ tested |
 | **5** Optimistic finality | provisional→final only by surviving a challenge window; a counterexample wins a **bond** | `challenge` | the irreducible residual | ✅ tested (symbolic bond) |
-| **3** Independence | N-version: grounded + fuzz + proof + diverse refuters + static must **agree** | `ensemble` | correlated blind spots | ▶ next |
+| **3** Independence | N-version: grounded + fuzz + proof + static (**info-flow**) + capability must **agree** | `ensemble` | correlated blind spots, obvious **dormant triggers** (6A) | ✅ tested |
+| **6** Capability confinement | run under a PEP-578 audit hook; the signed contract declares allowed effects (default **pure**) | `capability` | **side-effect blindness** (6B) | ✅ tested |
 
 Each layer maps to the arc: **Layer 1 = Veil** (isolation/attestation), **Layer 4 = Cloak** (proof). Keel is
 where they compose.
@@ -37,6 +38,21 @@ CI gate:    keel ci-verify <repo> --trust <secret> --id <repo>
             keel challenge open … submit … finalize
               Layer 5  survive the window + N challenge rounds → FINAL         (residual backstop)
 ```
+
+## Round 3 — the observation gap (deepest layer of attack)
+
+A third red-team found a class beneath trust-boundary and coverage: **the verifier can only certify what it
+observes, in the environment where it observes it, against the oracle it's given.** Fixes:
+- **6B side-effect blindness** → Layer 6 (capability confinement). Closed.
+- **6D coverage-domain escape** → unbounded generators + range-independent metamorphic invariants. Closed.
+- **6E self-dealt finality** → finalization requires surviving an **independent adversarial fuzz** the agent
+  didn't choose; self-submitted "surviving" rounds don't count. Closed.
+- **6A dormant trigger** (correct when observed, evil in prod — the Volkswagen/Trusting-Trust attack) →
+  info-flow static flags a pure function reading `os.environ`/time/host. Closes the *obvious* ones; a
+  determined, hidden trigger is the **Trusting-Trust residual** — you cannot execution-test behavior you
+  cannot trigger. Remaining defenses: production-shadow/canary execution, formal proof over the full
+  input+environment space, and human review of the small diff.
+- **6C wrong reference** → the **oracle ceiling** (below). Not a code fix.
 
 ## The honest residual (stated, not hidden)
 

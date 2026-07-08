@@ -26,6 +26,7 @@ class Acceptance:
     min_mutation_coverage: float = 0.0               # a refutation must kill >= this fraction of mutants
     ensemble: list = field(default_factory=list)     # Layer 3: independent methods that must agree
     finality: dict = field(default_factory=dict)     # Layer 5: {challenge_window_s, min_surviving_rounds}
+    capabilities: dict = field(default_factory=dict) # Layer 6: allowed effects (default {} = pure)
 
 
 @dataclass

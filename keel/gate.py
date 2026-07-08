@@ -93,6 +93,14 @@ def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResu
             return GateResult("refuted", f"{kind} check found a counterexample — {head}", ev)
         adversarial_satisfied = True
 
+        # Layer 6 — capability confinement: the code must produce no effect outside the signed allowance.
+        from keel import capability as _cap
+        cok, cdetail = _cap.check_capabilities(project_dir, props, getattr(acceptance, "capabilities", {}))
+        ev.append(Evidence("capability", props.get("target", "effects"), cok, cdetail))
+        if not cok:
+            head = cdetail.strip().splitlines()[-1] if cdetail.strip() else "undeclared effect"
+            return GateResult("refuted", f"capability violation — {head}", ev)
+
     # Phase 2b — adversarial refutation, by artifact. A refutation counts only if it has TEETH
     # (kills a mutant); a toothless `assert True` is ignored, so it can't satisfy the demand.
     srcs = mutation.source_files(project_dir)
