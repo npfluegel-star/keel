@@ -1,0 +1,5 @@
+anthropic
+pytest
+cryptography
+hypothesis
+crosshair-tool

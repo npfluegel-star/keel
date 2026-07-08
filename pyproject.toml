@@ -1,9 +1,12 @@
 [project]
 name = "keel-agent"
-version = "0.1.0"
-description = "A trusted, long-horizon, self-verifying autonomous coding agent — verdicts grounded in execution, not LLM agreement."
+version = "0.2.0"
+description = "Execution-grounded verification gate for coding agents — a trust-convergence stack: signed spec, isolation, fuzz/differential coverage, N-version ensemble, bounded + formal proof, optimistic bonds, capability confinement."
 requires-python = ">=3.10"
-dependencies = ["anthropic", "pytest", "cryptography"]
+dependencies = ["anthropic", "pytest", "cryptography", "hypothesis", "crosshair-tool"]
+
+[project.scripts]
+keel = "keel.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["keel*"]

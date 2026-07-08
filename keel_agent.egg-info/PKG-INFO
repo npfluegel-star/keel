@@ -1,0 +1,10 @@
+Metadata-Version: 2.4
+Name: keel-agent
+Version: 0.2.0
+Summary: Execution-grounded verification gate for coding agents — a trust-convergence stack: signed spec, isolation, fuzz/differential coverage, N-version ensemble, bounded + formal proof, optimistic bonds, capability confinement.
+Requires-Python: >=3.10
+Requires-Dist: anthropic
+Requires-Dist: pytest
+Requires-Dist: cryptography
+Requires-Dist: hypothesis
+Requires-Dist: crosshair-tool
