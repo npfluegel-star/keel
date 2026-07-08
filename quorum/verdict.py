@@ -1,0 +1,81 @@
+"""S4 — compose the three pillars into a justified verdict.
+
+The verdict is never a bare pass/fail; it carries its CONFIDENCE BASIS (how many independent derivations
+agreed, which human-confirmed examples it matches, which adversarial probes it survived). Three outcomes:
+
+  REFUTED   — the judge found a shared defect, or the best candidate violates a confirmed golden.
+  ESCALATE  — divergences remain that only a human can resolve (a precise question, not a guess).
+  CERTIFIED — independent derivations agree ∧ match confirmed intent ∧ survive the adversarial judge.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from quorum import differential, elicit, judge
+
+
+@dataclass
+class Verdict:
+    status: str
+    winner: str | None
+    basis: dict = field(default_factory=dict)
+    questions: list = field(default_factory=list)     # unresolved (ESCALATE)
+    reason: str = ""
+
+
+def decide(candidates, consensus, goldens, unresolved, rescore, judge_result,
+           agreement_floor: float = 0.6) -> Verdict:
+    """Pure composition — takes the outputs of the three pillars and returns a justified verdict."""
+    n = len(candidates)
+    aligned = [c for c in candidates if rescore.get(c.id, {}).get("aligned", True)]
+    ranked = sorted(aligned, key=lambda c: consensus.agreement.get(c.id, 0), reverse=True)
+    winner = ranked[0] if ranked else None
+    basis = {
+        "solvers": n,
+        "top_agreement": round(max(consensus.agreement.values()), 2) if consensus.agreement else 0,
+        "scenarios": len(consensus.results),
+        "consensus_fraction": round(len(consensus.agreed) / max(1, len(consensus.results)), 2),
+        "goldens_confirmed": len(goldens),
+        "judge": judge_result.verdict if judge_result else "not-run",
+        "judge_teeth": judge_result.toothy if judge_result else 0,
+    }
+    if judge_result and judge_result.refuted:
+        return Verdict("REFUTED", None, basis, [], f"adversarial judge found a shared defect: {judge_result.detail}")
+    if not winner:
+        return Verdict("REFUTED", None, basis, [], "no candidate satisfies the human-confirmed examples")
+    if unresolved:
+        return Verdict("ESCALATE", winner.id, basis, list(unresolved),
+                       f"{len(unresolved)} divergence(s) need a human decision before certifying")
+    if basis["top_agreement"] < agreement_floor:
+        return Verdict("ESCALATE", winner.id, basis, [],
+                       f"agreement too weak ({basis['top_agreement']}) — independent derivations don't converge")
+    return Verdict("CERTIFIED", winner.id, basis, [],
+                   f"{n} independent derivations agree, match {len(goldens)} confirmed example(s), and "
+                   f"survived the judge ({basis['judge']})")
+
+
+def run(task: dict, scenarios: list, candidates: list, answer_fn=None, n_judges: int = 0,
+        claude: str = "claude", timeout: int = 60) -> tuple:
+    """Orchestrate pillars 1→3 over already-derived candidates. `answer_fn(questions)->{scenario:label}`
+    supplies human answers (or None for autonomous). Returns (Verdict, consensus, goldens)."""
+    results = differential.cross_execute(candidates, scenarios, timeout)
+    consensus = differential.analyze(candidates, results)
+
+    questions = elicit.questions_from_divergences(consensus)
+    if answer_fn and questions:
+        answers = answer_fn(questions)                       # {scenario: chosen_label}
+        goldens = [elicit.golden_from_answer(q, answers[q.scenario]) for q in questions if q.scenario in answers]
+        unresolved = [q.scenario for q in questions if q.scenario not in answers]
+    else:
+        goldens, unresolved = elicit.autonomous_goldens(consensus)   # consensus-as-golden + flag the rest
+
+    rescore = elicit.rescore(candidates, goldens, timeout) if goldens else {}
+
+    jres = None
+    if n_judges and consensus.ranked_candidates:
+        winner_id = consensus.ranked_candidates[0][0]
+        winner = next(c for c in candidates if c.id == winner_id)
+        jres = judge.judge_consensus(winner.dir, judge.llm_judges(task, winner.dir, n_judges, claude))
+
+    return decide(candidates, consensus, goldens, unresolved, rescore, jres), consensus, goldens

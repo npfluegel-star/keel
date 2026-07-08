@@ -7,6 +7,7 @@ dependencies = ["anthropic", "pytest", "cryptography", "hypothesis", "crosshair-
 
 [project.scripts]
 keel = "keel.cli:main"
+quorum = "quorum.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["keel*"]
+include = ["keel*", "quorum*"]

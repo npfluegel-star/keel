@@ -102,6 +102,33 @@ The tamper-*proof* form signs the contract offline and gates in CI where the age
 | [`docs/trust-architecture.md`](docs/trust-architecture.md) | enforcement — the layers, which closes which attack, the honest floor |
 | [`docs/threat-model.md`](docs/threat-model.md) | the attacks + the tamper-proof CI form |
 | [`docs/stage0-landscape.md`](docs/stage0-landscape.md) · [`docs/eval.md`](docs/eval.md) | why (compound reliability) + the eval (catches 6/6 false-"done"s, naïve trust 0/6) |
+| [`docs/quorum-design.md`](docs/quorum-design.md) | **Quorum** — the redesign built on top of Keel (below) |
+
+## Quorum — the redesign (`quorum/`)
+
+Keel proves a final artifact against a **human-authored formal oracle** — which only exists for pure
+functions and small stateful classes, and just moves the human from reviewing code to authoring specs.
+Red-teaming that *frame* (not the code) surfaced three structural pitfalls no extra rung can fix: the oracle
+is load-bearing and a human writes it; the distinctive ladder collapses to "run the tests" on real
+multi-file/I/O tasks; and the hardening targeted adversarial tampering, not the common failure (honest
+intent gaps).
+
+**Quorum** (the `quorum/` package here) is the answer: it **removes the oracle requirement** and manufactures
+justified confidence from *structure*, on the **observable behavior** of arbitrary programs —
+
+1. **Independent re-derivation** — N independent Claude Code solvers; cross-execute them; **agreement is the
+   emergent oracle**, divergence is a witness (`rederive` · `behavior` · `differential` · `explore`).
+2. **Confirmed-example intent** — divergences become concrete yes/no questions; the human *confirms* → a
+   signed golden oracle rooted in intent (`elicit`).
+3. **Grounded adversarial judge** — a panel attacks the consensus; only a runnable failing probe counts —
+   catches the shared/correlated bug agreement can't (`judge`, reusing Keel's mutation teeth).
+
+Verdict: **CERTIFIED / ESCALATE / REFUTED** with a confidence basis (`verdict`). **Keel is demoted to a
+leaf** (`leaf.py`) — best-in-class where a target really is a pure function. Behavior capture works over
+CLI, a JSON/sqlite store (DB), and **live HTTP** — proven on real Claude Code: a `truncate` task → CERTIFIED
+(human-resolved), a REST endpoint → ESCALATE (real API ambiguities) — verdicts Keel's frame cannot express.
+Runs in-session via `claude -p`, no API key. `quorum run <repo> --goal …`. See
+[`docs/quorum-design.md`](docs/quorum-design.md) for the honest residual (correlated model bias).
 
 ## Not cub
 

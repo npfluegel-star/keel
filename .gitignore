@@ -2,3 +2,5 @@
 __pycache__/
 *.pyc
 .keel_state/
+.capstone.json
+.capstone_goldens.json
