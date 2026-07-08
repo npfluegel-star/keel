@@ -33,7 +33,7 @@ def _mk(src):
     d = tempfile.mkdtemp(prefix="quorum_e_"); Path(d, "slug.py").write_text(src); return d
 
 
-def main():
+def test_s2_logic():
     cands = [Cand("A", _mk(ASCII)), Cand("B", _mk(ASCII_B)), Cand("C", _mk(UNI))]
     results = differential.cross_execute(cands, explore.string_scenarios(PROBE))
     con = differential.analyze(cands, results)
@@ -70,4 +70,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    test_s2_logic()

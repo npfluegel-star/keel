@@ -55,7 +55,7 @@ def _mk(health):
     return d
 
 
-def main():
+def test_http_behavior():
     cands = [Cand("A", _mk({"status": "ok"})), Cand("B", _mk({"status": "ok"})),
              Cand("C", _mk({"status": "healthy"}))]
     results = differential.cross_execute_http(cands, "python3 app.py", REQUESTS)
@@ -71,10 +71,10 @@ def main():
     assert not health.agreed and len(health.clusters) == 2, "/health must be a 2-way divergence"
     assert echo.agreed, "/echo must reach consensus"
     assert con.agreement["A"] == 1.0 and con.agreement["B"] == 1.0 and con.agreement["C"] < 1.0
-
-    print("\nHTTP behavior: PASS — consensus + divergence over live HTTP responses (status + JSON-normalized "
-          "body). The same frame that verified pure functions now verifies a REST endpoint.")
+    print("HTTP behavior: PASS")
 
 
 if __name__ == "__main__":
-    main()
+    test_http_behavior()
+    print("\nHTTP behavior: PASS — consensus + divergence over live HTTP responses (status + JSON-normalized "
+          "body). The same frame that verified pure functions now verifies a REST endpoint.")

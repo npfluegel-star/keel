@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from keel import exec as _exec
 from keel import mutation
 from keel.spec import KEEL_DIR
-from keel.verifier import Evidence, verify
+from keel.verifier import Evidence, verify  # `verify` re-exported for back-compat (now the leaf; see below)
 
 REFUTATIONS_DIR = os.path.join(KEEL_DIR, "refutations")
 
@@ -62,10 +62,13 @@ def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResu
     from keel import property as _property
 
     # Phase 1 — grounded (baseline-guard + acceptance checks), run `repeats` times so flaky "done" fails.
+    # Routed through Quorum's top-level entry: `quorum.verdict.verify` composes the pillars around Keel's
+    # grounded verifier, which is now the LEAF (`quorum.leaf.grounded_leaf` -> `keel.verifier.verify`).
+    from quorum import verdict as _quorum
     reps = max(1, getattr(acceptance, "repeats", 1))
     v = None
     for _ in range(reps):
-        v = verify(project_dir, acceptance, llm=None, n_refuters=0)
+        v = _quorum.verify(project_dir, acceptance, llm=None, n_refuters=0)
         if not v.passed:
             return GateResult("grounded_fail", v.reason + (f" (failed on 1 of {reps} runs)" if reps > 1 else ""),
                               list(v.evidence))

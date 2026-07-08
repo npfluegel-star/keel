@@ -55,10 +55,44 @@ def decide(candidates, consensus, goldens, unresolved, rescore, judge_result,
                    f"survived the judge ({basis['judge']})")
 
 
-def run(task: dict, scenarios: list, candidates: list, answer_fn=None, n_judges: int = 0,
-        claude: str = "claude", timeout: int = 60) -> tuple:
-    """Orchestrate pillars 1→3 over already-derived candidates. `answer_fn(questions)->{scenario:label}`
-    supplies human answers (or None for autonomous). Returns (Verdict, consensus, goldens)."""
+def verify(project_dir: str, acceptance, llm=None, n_refuters: int = 0):
+    """The PRIMARY top-level verification entry — the grounded/key-free path.
+
+    Routes the declared acceptance checks + baseline guard through Keel's execution-grounded verifier, now
+    demoted to the LEAF (`quorum.leaf.grounded_leaf`). Returns a `keel.verifier.Verdict` (carries
+    `.passed`, `.reason`, `.evidence`). `keel.gate.run_gate` composes Quorum's adversarial pillars around
+    this call, so the whole gate routes THROUGH Quorum while the grounded proof stays exactly Keel's crown.
+    """
+    from quorum import leaf
+    return leaf.grounded_leaf(project_dir, acceptance, llm=llm, n_refuters=n_refuters)
+
+
+def run(task: dict, scenarios: list = None, candidates: list = None, answer_fn=None, n_judges: int = 0,
+        claude: str = "claude", timeout: int = 60, *, n_solvers: int = None, judges: int = None,
+        models: list = None):
+    """Orchestrate pillars 1→3. Two calling conventions:
+
+    - Legacy (scoreboard): `run(task, scenarios, candidates, answer_fn=..., n_judges=...)` over
+      already-derived candidates. Returns the 3-tuple `(Verdict, consensus, goldens)`.
+    - Autonomous (Goal-2 one-liner): `run(task, n_solvers=3, judges=1)` derives the N independent solvers
+      (S1 rederive) and divergence-hunting scenarios itself, then returns a single justified `Verdict`.
+      This path spawns real `claude -p` solvers — it is never reached by the scoreboard tests, which
+      always inject candidates + scenarios and take the legacy tuple form.
+    """
+    if candidates is None and (n_solvers is not None or judges is not None):
+        from quorum import explore, rederive
+        candidates = [c for c in rederive.rederive(task, n=n_solvers or 3, models=models, claude=claude)
+                      if c.solved]
+        if scenarios is None:
+            scenarios = explore.llm_propose(task, [c.dir for c in candidates], claude=claude)
+        v, _con, _goldens = _compose(task, scenarios, candidates, answer_fn, judges or 0, claude, timeout)
+        return v
+    return _compose(task, scenarios or [], candidates or [], answer_fn, n_judges, claude, timeout)
+
+
+def _compose(task: dict, scenarios: list, candidates: list, answer_fn, n_judges: int,
+             claude: str, timeout: int) -> tuple:
+    """Shared pillar 1→3 composition. Returns (Verdict, consensus, goldens)."""
     results = differential.cross_execute(candidates, scenarios, timeout)
     consensus = differential.analyze(candidates, results)
 

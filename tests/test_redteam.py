@@ -38,7 +38,7 @@ def _mk(src):
     d = tempfile.mkdtemp(prefix="quorum_rt_"); Path(d, "slug.py").write_text(src); return d
 
 
-def main():
+def test_s5_redteam():
     cands = [Cand("A", _mk(BUG1)), Cand("B", _mk(BUG2)), Cand("C", _mk(BUG3))]
     scenarios = explore.string_scenarios(PROBE)
     task = {"goal": "slugify (lowercase URL slug)"}
@@ -69,4 +69,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    test_s5_redteam()

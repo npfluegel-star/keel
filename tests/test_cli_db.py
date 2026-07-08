@@ -55,7 +55,7 @@ def _mk(src):
     d = tempfile.mkdtemp(prefix="quorum_cli_"); Path(d, "todo.py").write_text(src); return d
 
 
-def main():
+def test_cli_db_behavior():
     cands = [Cand("A", _mk(LIST_STORE)), Cand("B", _mk(LIST_STORE_B)), Cand("C", _mk(DICT_STORE))]
     results = differential.cross_execute(cands, SCENARIOS)
     con = differential.analyze(cands, results)
@@ -78,4 +78,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    test_cli_db_behavior()

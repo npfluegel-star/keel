@@ -31,7 +31,7 @@ def _mk(src):
     d = tempfile.mkdtemp(prefix="quorum_v_"); Path(d, "slug.py").write_text(src); return d
 
 
-def main():
+def test_s4_composition():
     cands = [Cand("A", _mk(ASCII)), Cand("B", _mk(ASCII_B)), Cand("C", _mk(UNI))]
     scenarios = explore.string_scenarios(PROBE)
     task = {"goal": "slugify"}
@@ -59,4 +59,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    test_s4_composition()

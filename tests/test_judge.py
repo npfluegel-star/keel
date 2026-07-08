@@ -38,7 +38,7 @@ def _mk(src):
     d = tempfile.mkdtemp(prefix="quorum_j_"); Path(d, "tr.py").write_text(src); return d
 
 
-def main():
+def test_s3_logic():
     buggy = _mk(BUGGY)
     r1 = judge.judge_consensus(buggy, {"_judge_len.py": LEN_PROBE})
     print(f"  buggy consensus  + length probe -> {r1.verdict}   ({r1.detail})")
@@ -58,4 +58,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    test_s3_logic()

@@ -12,6 +12,17 @@ from keel import formal as _formal
 from keel import property as _property
 
 
+def grounded_leaf(candidate_dir: str, acceptance, llm=None, n_refuters: int = 0):
+    """The grounded verifier as a LEAF — Keel's execution-grounded proof over the declared checks + the
+    baseline guard (plus optional adversarial refuters). Returns a `keel.verifier.Verdict`.
+
+    This is the thin bridge the other direction: Quorum's top-level `verdict.verify()` composes its pillars
+    AROUND this leaf, but the grounded, key-free checks themselves are exactly Keel's crown — the strongest,
+    cheapest guarantee when the target has runnable acceptance checks. Nothing from Keel is wasted."""
+    from keel.verifier import verify as _keel_verify
+    return _keel_verify(candidate_dir, acceptance, llm=llm, n_refuters=n_refuters)
+
+
 def prove_pure(candidate_dir: str, target: str, reference: str = None,
                postcondition: str = None, params: dict = None):
     """Route a pure-function target to Keel. Returns (level, detail):

@@ -47,7 +47,7 @@ def _mk(src):
     return d
 
 
-def main():
+def test_s1_logic():
     cands = [Cand("A", _mk(ASCII_SLUG)), Cand("B", _mk(ASCII_SLUG_B)), Cand("C", _mk(UNICODE_SLUG))]
     scenarios = explore.string_scenarios(PROBE)
     results = differential.cross_execute(cands, scenarios)
@@ -71,4 +71,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    test_s1_logic()
