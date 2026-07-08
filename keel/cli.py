@@ -104,6 +104,26 @@ def cmd_ci_verify(args) -> int:
     return 0 if res.get("certified") else 2
 
 
+def cmd_challenge(args) -> int:
+    from keel import challenge
+    project = os.getcwd()
+    if args.action == "open":
+        from keel.gate import load_active_contract
+        acc, _ = load_active_contract(project)
+        challenge.open_finality(project, acc, bond=args.bond)
+        print(f"keel: result is PROVISIONAL — open to challenge (bond {args.bond}).", file=sys.stderr)
+        return 0
+    if args.action == "submit":
+        outcome = challenge.submit_challenge(project, tuple(json.loads(args.input)), challenger=args.by)
+        print(f"keel: challenge {outcome}.", file=sys.stderr)
+        return 0 if outcome == "survived" else 3
+    if args.action == "finalize":
+        print(f"keel: status = {challenge.finalize(project)}.", file=sys.stderr)
+        return 0
+    print(f"keel: {json.load(open(os.path.join(project, '.keel', 'finality.json')))['status']}", file=sys.stderr)
+    return 0
+
+
 def cmd_status(_args) -> int:
     project = os.getcwd()
     from keel.spec import load_spec, spec_path
@@ -192,9 +212,16 @@ def main(argv=None) -> int:
     pc.add_argument("--ref", default="HEAD")
     pc.add_argument("--interpreter", help="pinned interpreter (defaults to this runner's python)")
 
+    pch = sub.add_parser("challenge", help="optimistic finality: open/submit/status/finalize a challenge")
+    pch.add_argument("action", choices=["open", "submit", "status", "finalize"])
+    pch.add_argument("--input", help="challenge input as JSON list, e.g. '[1,1]'")
+    pch.add_argument("--by", default="challenger")
+    pch.add_argument("--bond", type=float, default=100.0)
+
     args = p.parse_args(argv)
     return {"verify": cmd_verify, "init": cmd_init, "plan": cmd_plan, "status": cmd_status,
-            "keygen": cmd_keygen, "freeze": cmd_freeze, "ci-verify": cmd_ci_verify}[args.cmd](args)
+            "keygen": cmd_keygen, "freeze": cmd_freeze, "ci-verify": cmd_ci_verify,
+            "challenge": cmd_challenge}[args.cmd](args)
 
 
 if __name__ == "__main__":

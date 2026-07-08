@@ -79,11 +79,18 @@ def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResu
     # checks miss.
     adversarial_satisfied = False
     if acceptance.properties:
-        ok, detail = _property.fuzz_refute(project_dir, acceptance.properties)
-        ev.append(Evidence("property", acceptance.properties.get("target", "fuzz"), ok, detail))
+        props = acceptance.properties
+        if props.get("proof_domain"):                     # Layer 4: exhaustive over a bounded domain
+            from keel import proof as _proof
+            ok, detail = _proof.bounded_prove(project_dir, props)
+            kind = "proof"
+        else:                                             # Layer 2: fuzz the property/reference
+            ok, detail = _property.fuzz_refute(project_dir, props)
+            kind = "property"
+        ev.append(Evidence(kind, props.get("target", "fuzz"), ok, detail))
         if not ok:
             head = detail.strip().splitlines()[-1] if detail.strip() else "counterexample found"
-            return GateResult("refuted", f"property/differential fuzzing found a counterexample — {head}", ev)
+            return GateResult("refuted", f"{kind} check found a counterexample — {head}", ev)
         adversarial_satisfied = True
 
     # Phase 2b — adversarial refutation, by artifact. A refutation counts only if it has TEETH
