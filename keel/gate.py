@@ -71,6 +71,17 @@ def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResu
                               list(v.evidence))
     ev = list(v.evidence)
 
+    # Layer 2 @ feature scale — stateful property testing: fuzz random operation sequences against the
+    # signed invariants. Catches state bugs a hand-picked point-test suite misses (e.g. an off-by-one
+    # overdraft that only shows up on withdraw(balance+1)).
+    if getattr(acceptance, "stateful", None):
+        from keel import stateful as _stateful
+        sok, sdetail = _stateful.stateful_refute(project_dir, acceptance.stateful)
+        ev.append(Evidence("stateful", acceptance.stateful.get("cls", "invariants"), sok, sdetail))
+        if not sok:
+            head = sdetail.strip().splitlines()[-1] if sdetail.strip() else "invariant violated"
+            return GateResult("refuted", f"stateful invariant violated — {head}", ev)
+
     if not acceptance.allow_adversarial:
         return GateResult("certified", "grounded checks passed (adversarial disabled)", ev)
 
