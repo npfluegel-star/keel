@@ -22,6 +22,8 @@ class Verdict:
     basis: dict = field(default_factory=dict)
     questions: list = field(default_factory=list)     # unresolved (ESCALATE)
     reason: str = ""
+    binary_scores: dict | None = None                 # BINEVAL diagnostic layer: {dimension: score, overall}
+    diagnostic: list | None = None                    # individual failed binary questions + explanations
 
 
 def decide(candidates, consensus, goldens, unresolved, rescore, judge_result,
@@ -69,7 +71,7 @@ def verify(project_dir: str, acceptance, llm=None, n_refuters: int = 0):
 
 def run(task: dict, scenarios: list = None, candidates: list = None, answer_fn=None, n_judges: int = 0,
         claude: str = "claude", timeout: int = 60, *, n_solvers: int = None, judges: int = None,
-        models: list = None):
+        models: list = None, binary_eval_llm=None):
     """Orchestrate pillars 1→3. Two calling conventions:
 
     - Legacy (scoreboard): `run(task, scenarios, candidates, answer_fn=..., n_judges=...)` over
@@ -85,13 +87,33 @@ def run(task: dict, scenarios: list = None, candidates: list = None, answer_fn=N
                       if c.solved]
         if scenarios is None:
             scenarios = explore.llm_propose(task, [c.dir for c in candidates], claude=claude)
-        v, _con, _goldens = _compose(task, scenarios, candidates, answer_fn, judges or 0, claude, timeout)
+        v, _con, _goldens = _compose(task, scenarios, candidates, answer_fn, judges or 0, claude, timeout,
+                                     binary_eval_llm=binary_eval_llm)
         return v
-    return _compose(task, scenarios or [], candidates or [], answer_fn, n_judges, claude, timeout)
+    return _compose(task, scenarios or [], candidates or [], answer_fn, n_judges, claude, timeout,
+                    binary_eval_llm=binary_eval_llm)
+
+
+def _attach_binary_eval(v: Verdict, task: dict, candidates: list, binary_eval_llm) -> Verdict:
+    """BINEVAL diagnostic layer — additive, never overriding. After the pillars have spoken, decompose the
+    task into atomic yes/no questions and answer each against the WINNING candidate (grounded by execution).
+    Attaches per-dimension scores + failed-question diagnostics to the verdict. The grounded status
+    (CERTIFIED/ESCALATE/REFUTED) is left exactly as the pillars decided it — this only annotates it.
+    A no-op unless a `binary_eval_llm` is supplied, so existing key-free callers are unaffected."""
+    if binary_eval_llm is None or not v.winner:
+        return v
+    cand = next((c for c in candidates if c.id == v.winner), None)
+    if cand is None or not getattr(cand, "dir", None):
+        return v
+    from quorum import binary_eval as _be
+    res = _be.evaluate(task, cand.dir, llm=binary_eval_llm)
+    v.binary_scores = res["binary_scores"]
+    v.diagnostic = res["diagnostic"]
+    return v
 
 
 def _compose(task: dict, scenarios: list, candidates: list, answer_fn, n_judges: int,
-             claude: str, timeout: int) -> tuple:
+             claude: str, timeout: int, binary_eval_llm=None) -> tuple:
     """Shared pillar 1→3 composition. Returns (Verdict, consensus, goldens)."""
     results = differential.cross_execute(candidates, scenarios, timeout)
     consensus = differential.analyze(candidates, results)
@@ -112,4 +134,6 @@ def _compose(task: dict, scenarios: list, candidates: list, answer_fn, n_judges:
         winner = next(c for c in candidates if c.id == winner_id)
         jres = judge.judge_consensus(winner.dir, judge.llm_judges(task, winner.dir, n_judges, claude))
 
-    return decide(candidates, consensus, goldens, unresolved, rescore, jres), consensus, goldens
+    v = decide(candidates, consensus, goldens, unresolved, rescore, jres)
+    v = _attach_binary_eval(v, task, candidates, binary_eval_llm)
+    return v, consensus, goldens
