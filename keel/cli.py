@@ -42,6 +42,8 @@ def cmd_verify(_args) -> int:
         "grounded_fail": "NOT DONE — a check failed",
         "need_refutation": "NOT DONE — no adversarial refutation attempted",
         "refuted": "NOT DONE — a refuter found a real defect",
+        "need_standard": "NOT DONE — Nick's Standard not yet judged",
+        "below_standard": "NOT DONE — below Nick's Standard",
     }.get(res.status, "NOT DONE")
     out = [f"keel: {heading}.", res.reason]
     failing = [e for e in res.evidence if not e.passed]

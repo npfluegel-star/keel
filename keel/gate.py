@@ -16,6 +16,7 @@ Four outcomes:
 from __future__ import annotations
 
 import glob
+import json
 import os
 import sys
 from dataclasses import dataclass, field
@@ -26,6 +27,7 @@ from keel.spec import KEEL_DIR
 from keel.verifier import Evidence, verify  # `verify` re-exported for back-compat (now the leaf; see below)
 
 REFUTATIONS_DIR = os.path.join(KEEL_DIR, "refutations")
+STANDARD_FILE = os.path.join(KEEL_DIR, "standard.json")
 
 
 def load_active_contract(project_dir: str, contract_id: str = None):
@@ -58,6 +60,64 @@ def refutation_files(project_dir: str) -> list:
     return sorted(glob.glob(os.path.join(project_dir, REFUTATIONS_DIR, "*.py")))
 
 
+def read_standard(project_dir: str):
+    """Read `.keel/standard.json` — the Standard verdict an in-session subagent wrote after running
+    `/Users/nick/ambient/bin/standard` and judging the current work against it.
+
+    Returns the parsed dict, or None if the artifact is MISSING or STALE. Stale = any source file is
+    newer than the artifact, i.e. the code changed after the Standard was judged, so the verdict no
+    longer describes the current work. This mirrors Keel's by-artifact discipline: the gate stays
+    LLM/MCP-free — it only READS the file, it never runs or judges the Standard itself (a Stop hook has
+    no key). The JUDGING is the subagent's job; the gate just ENFORCES its verdict."""
+    path = os.path.join(project_dir, STANDARD_FILE)
+    if not os.path.isfile(path):
+        return None
+    art_mtime = os.path.getmtime(path)
+    for src in mutation.source_files(project_dir):
+        full = os.path.join(project_dir, src)
+        if os.path.isfile(full) and os.path.getmtime(full) > art_mtime:
+            return None  # code changed since the Standard was judged → stale
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (ValueError, OSError):
+        return None  # unreadable/corrupt → treat as unjudged
+
+
+def _standard_gate(project_dir: str, acceptance, ev: list):
+    """Nick's Standard (taste + ambition), BY ARTIFACT — a bar ALONGSIDE tests/baseline/refutation, NOT a
+    replacement. Opt-in via `acceptance.standard`. Returns a blocking GateResult (need_standard /
+    below_standard) or None if the work clears the Standard (or the field is unset). LLM-FREE: only READS
+    the verdict an in-session `keel-standard` subagent wrote — it never calls the Standard or an LLM."""
+    if not getattr(acceptance, "standard", None):
+        return None
+    sres = read_standard(project_dir)
+    if sres is None:
+        return GateResult(
+            "need_standard",
+            "grounded checks pass, but Nick's Standard has not been judged (the "
+            f"{STANDARD_FILE} artifact is missing or stale). Call Nick's Standard: spawn the "
+            "`keel-standard` subagent — it runs `/Users/nick/ambient/bin/standard`, judges THIS work "
+            f"against the FLOOR (redline) + CEILING, and writes {STANDARD_FILE} — then run "
+            "`keel verify` again.",
+            ev,
+        )
+    if not sres.get("pass", False):
+        reasons = [f"redline: {r}" for r in sres.get("redline_hits", [])]
+        reasons += [f"go bigger: {g}" for g in sres.get("ceiling_gaps", [])]
+        if sres.get("why"):
+            reasons.append(sres["why"])
+        ev.append(Evidence("standard", "nick", False, "\n".join(str(r) for r in reasons)))
+        return GateResult(
+            "below_standard",
+            "below Nick's Standard — " + (sres.get("why") or "a redline pattern matched; raise the bar, "
+            "don't ship the safe/small version"),
+            ev,
+        )
+    ev.append(Evidence("standard", "nick", True, sres.get("why", "clears Nick's Standard")))
+    return None
+
+
 def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResult:
     from keel import property as _property
 
@@ -86,6 +146,10 @@ def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResu
             return GateResult("refuted", f"stateful invariant violated — {head}", ev)
 
     if not acceptance.allow_adversarial:
+        # Nick's Standard still gates "done" even with the adversarial layer off (a bar alongside tests).
+        blocked = _standard_gate(project_dir, acceptance, ev)
+        if blocked is not None:
+            return blocked
         return GateResult("certified", "grounded checks passed (adversarial disabled)", ev)
 
     # Phase 2a — property / differential / metamorphic FUZZ over the input space (Layer 2). A passing fuzz
@@ -149,8 +213,16 @@ def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResu
             f"counterexample tests to {REFUTATIONS_DIR}/, then stop again.",
             ev,
         )
+    # Phase 3 — Nick's Standard (taste + ambition), BY ARTIFACT, just before certifying. A bar ALONGSIDE
+    # tests/baseline/refutation: tests prove "it runs"; the Standard proves it clears Nick's FLOOR and
+    # reaches for his CEILING. LLM-free (reads the subagent's verdict artifact only). See _standard_gate.
+    blocked = _standard_gate(project_dir, acceptance, ev)
+    if blocked is not None:
+        return blocked
+
     detail = " + ".join(filter(None, ["property fuzz" if adversarial_satisfied else "",
-                                       f"{len(toothy)} refutation(s) with teeth" if toothy else ""]))
+                                       f"{len(toothy)} refutation(s) with teeth" if toothy else "",
+                                       "Nick's Standard" if getattr(acceptance, "standard", None) else ""]))
     return GateResult("certified", f"grounded checks + adversarial ({detail or 'none required'}) all passed", ev)
 
 

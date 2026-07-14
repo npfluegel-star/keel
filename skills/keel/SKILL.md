@@ -37,4 +37,18 @@ literally cannot declare the task done until execution proves it.
    blocks with the evidence and you keep going. You are done only when `keel verify` passes — and the
    result carries an evidence ledger in `.keel/ledger.jsonl`.
 
-The point: "done" is not your judgment call. It's an exit code.
+5. **Clear Nick's Standard (if the contract opts in).** If the contract carries a `standard` field,
+   `keel verify` will not certify until the work also clears Nick's Standard — his taste (FLOOR: no
+   half-measures, AI slop, unproven "it works", wrong approach) and ambition (CEILING: frontier moves he
+   under-executes, esp. wider fan-out). The gate is LLM-free, so it judges this by **artifact**:
+   - When `keel verify` reports **`need_standard`**, spawn the **`keel-standard`** subagent. It runs
+     `/Users/nick/ambient/bin/standard`, judges the current work against the FLOOR + CEILING, and writes
+     `.keel/standard.json`. Then run `keel verify` again.
+   - When it reports **`below_standard`**, the subagent found a genuine redline (or a severe go-bigger
+     gap): fix the work to Nick's bar — don't ship the safe/small version, and don't delete the artifact —
+     then re-judge and re-verify.
+   - Editing any source file after a judgment makes `.keel/standard.json` **stale**; the gate will ask for
+     a fresh judgment, so run the subagent again after changes.
+
+The point: "done" is not your judgment call. It's an exit code — and it now encodes Nick's taste, not
+just "it runs".

@@ -28,6 +28,7 @@ class Acceptance:
     finality: dict = field(default_factory=dict)     # Layer 5: {challenge_window_s, min_surviving_rounds}
     capabilities: dict = field(default_factory=dict) # Layer 6: allowed effects (default {} = pure)
     stateful: dict = field(default_factory=dict)     # Layer 2@scale: {module,cls,rules,invariants} fuzz
+    standard: dict = field(default_factory=dict)     # Nick's Standard: opt-in taste/ambition bar, by-artifact
 
 
 @dataclass
