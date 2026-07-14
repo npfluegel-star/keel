@@ -60,6 +60,28 @@ def refutation_files(project_dir: str) -> list:
     return sorted(glob.glob(os.path.join(project_dir, REFUTATIONS_DIR, "*.py")))
 
 
+_STALE_SKIP_DIRS = {".git", "__pycache__", ".keel", ".venv", "venv", "env",
+                    "node_modules", ".mypy_cache", ".pytest_cache", ".tox"}
+
+
+def _source_changed_after(project_dir: str, art_mtime: float) -> bool:
+    """Is ANY .py source anywhere under project_dir newer than art_mtime? RECURSIVE on purpose —
+    mutation.source_files() is top-level-only (correct for what it MUTATES), but staleness must see
+    nested packages too: a stale verdict that misses a nested edit would certify code the Standard never
+    judged (the dangerous direction). Over-invalidating is safe — it just forces a re-judge. Skips
+    VCS/cache/venv and the .keel/ artifact dir; a stat error on a vanishing file is ignored, not fatal."""
+    for root, dirs, files in os.walk(project_dir):
+        dirs[:] = [d for d in dirs if d not in _STALE_SKIP_DIRS]
+        for name in files:
+            if name.endswith(".py"):
+                try:
+                    if os.path.getmtime(os.path.join(root, name)) > art_mtime:
+                        return True
+                except OSError:
+                    continue
+    return False
+
+
 def read_standard(project_dir: str):
     """Read `.keel/standard.json` — the Standard verdict an in-session subagent wrote after running
     `/Users/nick/ambient/bin/standard` and judging the current work against it.
@@ -73,10 +95,8 @@ def read_standard(project_dir: str):
     if not os.path.isfile(path):
         return None
     art_mtime = os.path.getmtime(path)
-    for src in mutation.source_files(project_dir):
-        full = os.path.join(project_dir, src)
-        if os.path.isfile(full) and os.path.getmtime(full) > art_mtime:
-            return None  # code changed since the Standard was judged → stale
+    if _source_changed_after(project_dir, art_mtime):
+        return None  # code (top-level OR nested) changed since the Standard was judged → stale
     try:
         with open(path) as f:
             return json.load(f)

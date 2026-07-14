@@ -7,6 +7,7 @@ gate stays LLM-free (it only READS `.keel/standard.json`, never runs or judges t
   artifact present, pass=false            -> below_standard  (exit 2) — with the redline/ceiling reasons
   artifact present, pass=true             -> certified       (exit 0) — tests AND Standard both cleared
   artifact present but STALE (code newer) -> need_standard   (exit 2) — re-judge the changed work
+    ...incl. a NESTED source edit (regression: staleness was top-level-only and missed subpackages)
   no `standard` field                     -> unaffected      (exit 0) — the bar is strictly opt-in
 """
 
@@ -81,6 +82,22 @@ def main():
     rc, err = _run_verify(d)
     print(f"  code newer (stale)    -> exit {rc}  ({err.strip().splitlines()[0]})")
     assert rc == 2 and "Nick's Standard not yet judged" in err, "a stale verdict must force a re-judge"
+
+    # 4b. a NESTED source edit must ALSO stale the verdict (regression: staleness was top-level-only, so
+    #     an edit in a subpackage read as fresh and certified code the Standard never judged).
+    d3 = _project(with_standard=True)
+    pkg = Path(d3) / "app" / "core"
+    pkg.mkdir(parents=True)
+    (pkg / "engine.py").write_text("def run():\n    return 1\n")
+    _write_standard(d3, {"pass": True, "redline_hits": [], "ceiling_gaps": [], "why": "clears the bar"})
+    rc, err = _run_verify(d3)                              # fresh verdict, nothing edited since -> certified
+    print(f"  nested, fresh verdict -> exit {rc}  ({err.strip().splitlines()[0]})")
+    assert rc == 0 and "CERTIFIED" in err, "a fresh verdict over a nested tree must still certify"
+    time.sleep(0.01)
+    (pkg / "engine.py").write_text("def run():\n    return 2\n")   # edit the NESTED file after the verdict
+    rc, err = _run_verify(d3)
+    print(f"  nested edit (stale)   -> exit {rc}  ({err.strip().splitlines()[0]})")
+    assert rc == 2 and "Nick's Standard not yet judged" in err, "a nested source edit must stale the verdict too"
 
     # 5. contract WITHOUT the standard field is unaffected (opt-in), certifies on tests alone
     d2 = _project(with_standard=False)
