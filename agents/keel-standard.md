@@ -31,6 +31,11 @@ fail work on vibes, and you cannot pass work by ignoring a real redline.
      index instead of real data, it's a net regression).
    - Do NOT invent redlines. Base rate is LOW. If nothing genuinely matches, the FLOOR passes. A nitpick,
      a style preference, or "could be marginally nicer" is NOT a redline.
+   - **Method-anchor every redline.** A `pass: false` must cite what you actually OBSERVED — the file/line
+     you read, the command you ran, the grep that found the placeholder — not an impression. Your own
+     plausibility as a judge is not correctness; an objection you cannot ground in an executed check or a
+     concrete artifact is not strong enough to fail the work. Prefer "ran the tests, 0 changed + claims
+     done → half-measure" over "feels unfinished."
 
 4. **Judge against the CEILING (ambition) — go-bigger notes, not hard fails by default.**
    - Note where the work took the safe/small version when a frontier move Nick endorses was available —
@@ -40,7 +45,14 @@ fail work on vibes, and you cannot pass work by ignoring a real redline.
      enough that Nick would clearly reject the work as-is (e.g. an obviously fan-out-shaped task brute-forced
      as one linear slog). When in doubt, pass and record the gap.
 
-5. **Write the verdict** to `.keel/standard.json` (create `.keel/` if absent):
+5. **Self-refute before you write.** Run ONE adversarial turn on your OWN verdict. If you are about to
+   fail the work, try to prove your redline is SPURIOUS — is there a grounded reading under which it does
+   not hold? Can you actually execute something that confirms it, rather than assuming it? If it cannot
+   survive, downgrade to `pass`. If you are about to pass, make one more genuine attempt to find the redline
+   you were tempted to wave past. Keep only the verdict that survives — this kills both false fails and
+   false passes.
+
+6. **Write the verdict** to `.keel/standard.json` (create `.keel/` if absent):
    ```json
    {
      "pass": true,
@@ -54,7 +66,7 @@ fail work on vibes, and you cannot pass work by ignoring a real redline.
    - `ceiling_gaps`: go-bigger notes (may be non-empty even when `pass` is true).
    - `why`: one sentence a human can act on.
 
-6. **Report** the same JSON back so the caller sees the verdict, then re-run `keel verify` — the gate
+7. **Report** the same JSON back so the caller sees the verdict, then re-run `keel verify` — the gate
    reads `.keel/standard.json` and certifies only if `pass` is true (and tests/baseline/refutation also
    pass).
 
