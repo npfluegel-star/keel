@@ -203,6 +203,23 @@ def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResu
             head = cdetail.strip().splitlines()[-1] if cdetail.strip() else "undeclared effect"
             return GateResult("refuted", f"capability violation — {head}", ev)
 
+    # Phase 2a-equiv — keel-equiv (Pillar 2): for a behavior-preserving change, DIFFERENTIALLY prove the new
+    # code equals the OLD version over the fuzzed input space. PROVEN-EQUIVALENT is a MACHINE oracle that
+    # outranks any LLM correctness objection (oracle > model); a divergence is a hard refutation.
+    if getattr(acceptance, "equivalence", None):
+        from keel import equiv as _equiv
+        eok, edetail = _equiv.check_equivalence(project_dir, acceptance.equivalence)
+        tgt = acceptance.equivalence.get("target", "fn")
+        ev.append(Evidence("equiv", tgt, eok,
+                           "PROVEN-EQUIVALENT (bounded differential vs the pre-change version)" if eok else edetail))
+        if not eok:
+            head = edetail.strip().splitlines()[-1] if edetail.strip() else "divergence found"
+            return GateResult(
+                "refuted",
+                f"NOT behaviorally equivalent to the pre-change version — {head}. The change altered behavior; "
+                "fix it to preserve the old behavior (or update the contract if the change is intentional).", ev)
+        adversarial_satisfied = True
+
     # Phase 2b — adversarial refutation, by artifact. A refutation counts only if it has TEETH
     # (kills a mutant); a toothless `assert True` is ignored, so it can't satisfy the demand.
     srcs = mutation.source_files(project_dir)

@@ -22,6 +22,10 @@ class Acceptance:
     goal: str = ""                                    # the vague goal this contract certifies
     # --- Layer 2 (coverage): the richer, signed spec ---
     properties: dict = field(default_factory=dict)   # {target, reference, metamorphic[], generators{}, fuzz_n}
+    equivalence: dict = field(default_factory=dict)  # keel-equiv: {target, old_reference, generators, fuzz_n} —
+    #   a behavior-preserving change (refactor/port/optimize) must be DIFFERENTIALLY EQUIVALENT to the OLD
+    #   version over the fuzzed input space. A PROVEN-EQUIVALENT verdict is a MACHINE oracle: it outranks any
+    #   LLM correctness objection (oracle > model); a divergence is a hard `refuted`.
     repeats: int = 1                                  # run each acceptance check N times (kills flaky "done")
     min_mutation_coverage: float = 0.0               # a refutation must kill >= this fraction of mutants
     ensemble: list = field(default_factory=list)     # Layer 3: independent methods that must agree
