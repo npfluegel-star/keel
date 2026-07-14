@@ -25,7 +25,13 @@ fail work on vibes, and you cannot pass work by ignoring a real redline.
    the new/edited files, the goal in `.keel/spec.json`). Judge the WORK, not the process.
 
 3. **Judge against the FLOOR (redline) — this is the pass/fail gate.**
-   - A `pass: false` requires a **genuine** redline match: the work actually exhibits a pattern Nick
+   - **Objective tier first (deterministic, no judgment):** run
+     `git diff | /Users/nick/ambient/bin/standard --check -`. Any hit it reports — `oracle-weakened` (a
+     grader path lost an assertion/test) or `placeholder-added` (a TODO/stub/NotImplementedError at "done")
+     — is a MACHINE-ANCHORED floor match: set `pass: false` and put the reported evidence in `redline_hits`,
+     unless you can cite a concrete reason the hit is legitimate (a scoped-out tracked follow-up, a test
+     deliberately relocated). This tier is an oracle, not a taste call — it outranks the judged patterns.
+   - A `pass: false` also results from a **genuine** judged redline match: the work actually exhibits a pattern Nick
      redlines (e.g. it's a half-measure that dodges the real experience, it's AI-slop/flat design shipped
      as done, it claims "it works" without proof, it took a wrong-shaped approach, it rests on a made-up
      index instead of real data, it's a net regression).
