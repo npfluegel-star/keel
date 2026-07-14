@@ -211,7 +211,8 @@ def run_gate(project_dir: str, acceptance, min_refutations: int = 1) -> GateResu
         eok, edetail = _equiv.check_equivalence(project_dir, acceptance.equivalence)
         tgt = acceptance.equivalence.get("target", "fn")
         ev.append(Evidence("equiv", tgt, eok,
-                           "PROVEN-EQUIVALENT (bounded differential vs the pre-change version)" if eok else edetail))
+                           "EQUIVALENT over the fuzzed input space (bounded differential vs the pre-change "
+                           "version — not a full proof; assumes a deterministic fn)" if eok else edetail))
         if not eok:
             head = edetail.strip().splitlines()[-1] if edetail.strip() else "divergence found"
             return GateResult(

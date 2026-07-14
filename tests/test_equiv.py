@@ -61,5 +61,23 @@ def test_keel_equiv():
     main()
 
 
+def test_equivalence_survives_signing():
+    """The equiv contract (incl. old_reference) MUST be in the signed payload — else a frozen contract silently
+    drops the equiv oracle and the reference would be worker-tamperable. Regression for the integrity gap."""
+    from keel import integrity
+    home = tempfile.mkdtemp(prefix="keel_home_")
+    os.environ["KEEL_HOME"] = home
+    try:
+        d = _project("def add(a, b):\n    return a + b\n", "def add(a, b):\n    return b + a\n")
+        acc = __import__("keel.spec", fromlist=["load_spec"]).load_spec(d)
+        assert acc.equivalence.get("target") == "sol:add"
+        integrity.freeze(d, acc, contract_id="t")
+        loaded = integrity.load_verified(d, contract_id="t")
+        assert loaded.equivalence == acc.equivalence and loaded.equivalence, \
+            "equivalence must survive freeze/load_verified (be part of the signed contract)"
+    finally:
+        os.environ.pop("KEEL_HOME", None)
+
+
 if __name__ == "__main__":
     main()

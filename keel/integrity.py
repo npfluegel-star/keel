@@ -91,7 +91,8 @@ def _canonical(project_dir: str, acc: Acceptance) -> str:
         "properties": acc.properties, "repeats": acc.repeats,
         "min_mutation_coverage": acc.min_mutation_coverage,
         "ensemble": acc.ensemble, "finality": acc.finality, "capabilities": acc.capabilities,
-        "stateful": acc.stateful,
+        "stateful": acc.stateful, "equivalence": acc.equivalence,   # sign keel-equiv's old_reference too,
+        #   else a frozen contract would silently drop the equiv oracle / the old_reference would be tamperable
         "files": _referenced_files(project_dir, acc),
     }, sort_keys=True)
 
@@ -134,4 +135,5 @@ def load_verified(project_dir: str, contract_id: str = None):
                       properties=d.get("properties", {}), repeats=d.get("repeats", 1),
                       min_mutation_coverage=d.get("min_mutation_coverage", 0.0),
                       ensemble=d.get("ensemble", []), finality=d.get("finality", {}),
-                      capabilities=d.get("capabilities", {}), stateful=d.get("stateful", {}))
+                      capabilities=d.get("capabilities", {}), stateful=d.get("stateful", {}),
+                      equivalence=d.get("equivalence", {}))
