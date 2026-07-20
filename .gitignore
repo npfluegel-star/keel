@@ -4,3 +4,6 @@ __pycache__/
 .keel_state/
 .capstone.json
 .capstone_goldens.json
+
+# cub job-tracking DB — local state, not source
+.cub/
