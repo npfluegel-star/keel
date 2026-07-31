@@ -1,4 +1,4 @@
-# Installing Keel in Claude Code (live)
+# Installing Keel in Claude Code (never yet done by anyone)
 
 Keel is a local Claude Code plugin. The gate (`keel verify`) needs **no API key** — it just runs your
 shell commands. Only `keel plan` (the LLM planner) needs `anthropic` + a key; the gate never does.

@@ -8,7 +8,7 @@ can produce a runnable failing counterexample. **The verdict is an exit code, no
 Completes the throughline: **Cloak** (trust a computation you didn't run) → **Veil/TEE** (trust an execution
 you didn't see) → **Keel** (trust autonomous work you didn't verify).
 
-## It caught real Claude Code — and made it fix itself
+## It caught real Claude Code in a headless run, and made it fix itself
 
 A live, headless run. The contract secretly required a business rule — discounts capped at 50% — that the
 prompt never mentioned:
@@ -84,7 +84,7 @@ The tamper-*proof* form signs the contract offline and gates in CI where the age
 
 ## Status
 
-- **Installed & proven on real Claude Code** — 6 headless runs across Opus + Haiku; the full stack (grounded
+- **Exercised in headless runs on real Claude Code** (never installed as a plugin by anyone) — 6 headless runs across Opus + Haiku; the full stack (grounded
   + formal proof + capability) gates live output; the block→fix loop above is a real transcript.
 - **Both verification ladders complete** — sample → prove-finite → prove-unbounded, symmetric across pure and
   stateful (`property` · `proof` · `formal` · `stateful` · `induction`).
