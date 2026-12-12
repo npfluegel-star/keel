@@ -2,5 +2,5 @@
   "name": "keel",
   "description": "Execution-grounded verification gate. Claude Code cannot declare a coding task done until its tests pass, the baseline hasn't regressed, and no adversarial refuter can produce a runnable failing counterexample. Certified, not corroborated.",
   "version": "0.1.0",
-  "author": { "name": "Nick Pfluegel" }
+  "author": { "name": "Nick Fluegel" }
 }

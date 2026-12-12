@@ -1,6 +1,6 @@
 {
   "name": "keel-marketplace",
-  "owner": { "name": "Nick Pfluegel" },
+  "owner": { "name": "Nick Fluegel" },
   "plugins": [
     {
       "name": "keel",
